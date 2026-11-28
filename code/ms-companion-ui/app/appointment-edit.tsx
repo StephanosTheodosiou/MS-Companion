@@ -17,6 +17,7 @@ import { AppointmentType } from '@/types/health';
 import { deleteAppointment, getAppointment, saveAppointment } from '@/utils/storage';
 import { todayKey } from '@/utils/date';
 import { newId } from '@/utils/id';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 /** "2026-11-17" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {
@@ -193,6 +194,7 @@ export default function AppointmentEditScreen() {
       <Section variant="plain">
         <TextField
           label="With"
+          maxLength={TEXT_LIMITS.appointmentWith}
           icon="user"
           placeholder="For example: Dr Andreas, MS nurse"
           hint="Optional."
@@ -202,6 +204,7 @@ export default function AppointmentEditScreen() {
         />
         <TextField
           label="Where"
+          maxLength={TEXT_LIMITS.appointmentPlace}
           icon="map-pin"
           placeholder="Hospital or clinic"
           hint="Optional."
@@ -210,6 +213,7 @@ export default function AppointmentEditScreen() {
         />
         <TextField
           label="Notes"
+          maxLength={TEXT_LIMITS.appointmentNotes}
           icon="edit-3"
           placeholder="For example: bring blood test results"
           hint="Optional."

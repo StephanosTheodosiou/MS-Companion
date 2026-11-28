@@ -16,6 +16,7 @@ import { addSideEffect, listMedications } from '@/utils/storage';
 import { Medication, SideEffectSeverity } from '@/types/health';
 import { formatShortDate, todayKey } from '@/utils/date';
 import { newId } from '@/utils/id';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 /** Chosen when the patient does not know which medicine caused it. Saved as null. */
 const NOT_SURE = 'not-sure';
@@ -80,6 +81,7 @@ export default function SideEffectScreen() {
       footer={<Button label="Save" onPress={onSave} disabled={saving} />}>
       <TextField
         label="What happened?"
+        maxLength={TEXT_LIMITS.sideEffectDescription}
         icon="edit-3"
         placeholder="For example: headache after the evening dose"
         value={description}

@@ -18,6 +18,7 @@ import { space } from '@/constants/design-tokens';
 import { EMPTY_PROFILE, Profile, Rating, SymptomKey } from '@/types/health';
 import { todayKey } from '@/utils/date';
 import { toDialNumber } from '@/utils/validation';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 type Answers = Partial<Record<SymptomKey, Rating>>;
 
@@ -164,6 +165,7 @@ export default function CheckInScreen() {
         }>
         <TextField
           label="Note"
+          maxLength={TEXT_LIMITS.checkInNote}
           icon="edit-3"
           placeholder="For example: bad night's sleep, very hot day"
           hint="Optional."

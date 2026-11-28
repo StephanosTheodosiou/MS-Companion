@@ -20,6 +20,7 @@ import { daysAgoKey } from '@/utils/date';
 import { EMERGENCY_NOTE, GUIDANCE_TEXT, Guidance, symptomGuidance } from '@/utils/guidance';
 import { newId } from '@/utils/id';
 import { toDialNumber } from '@/utils/validation';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 type StartedOption = '0' | '1' | '2' | '3';
 type YesNo = 'yes' | 'no' | 'unsure';
@@ -167,6 +168,7 @@ export default function SymptomEntryScreen() {
       footer={<Button label="Save" onPress={onSave} disabled={saving} />}>
       <TextField
         label="What is new or worse?"
+        maxLength={TEXT_LIMITS.symptomDescription}
         icon="edit-3"
         placeholder="For example: numbness in my left leg"
         value={description}

@@ -13,6 +13,7 @@ import { formatBirthDate, todayKey } from '@/utils/date';
 import { fetchProfile, pushProfile } from '@/utils/patientApi';
 import { getProfile, isProfileUnsynced, saveProfile, setProfileUnsynced } from '@/utils/storage';
 import { validatePhone } from '@/utils/validation';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 /** "1985-03-12" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {
@@ -129,6 +130,7 @@ export function useProfileForm() {
       <Section variant="plain">
         <TextField
           label="MS team"
+          maxLength={TEXT_LIMITS.msTeamName}
           icon="users"
           placeholder="Clinic or nurse you contact"
           value={profile.teamName}
@@ -137,6 +139,7 @@ export function useProfileForm() {
         />
         <TextField
           label="MS team phone number"
+          maxLength={TEXT_LIMITS.msTeamPhone}
           icon="phone"
           placeholder="Phone number"
           hint="Used for the call button on the Home screen."

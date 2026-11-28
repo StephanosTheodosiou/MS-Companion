@@ -78,10 +78,13 @@ function upgradeAppointment(a: Legacy<Appointment>): Appointment {
 
 function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
   const repeat = String(b.repeat ?? 'none');
-  return {
-    ...(b as BloodTest),
+  const upgraded: Legacy<BloodTest> = {
+    ...b,
     repeat: MONTHS_TO_WEEKS[repeat] ?? (repeat as BloodTest['repeat']),
   };
+  // Blood tests no longer have notes (the API has no field for them); drop any saved earlier.
+  delete upgraded.notes;
+  return upgraded as BloodTest;
 }
 
 // ---------- Change notices ----------

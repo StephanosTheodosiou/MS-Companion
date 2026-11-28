@@ -2,7 +2,8 @@ import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
-import type { BloodTest, Medication } from '@/types/health';
+import { doseTimeLabel } from '@/constants/medication';
+import type { BloodTest, DoseTime, Medication } from '@/types/health';
 import { isFinished, reminderDate } from '@/utils/bloodTest';
 import { getConsents, listBloodTests, listMedications, onDataChange } from '@/utils/storage';
 
@@ -102,7 +103,8 @@ function medicationReminders(medications: Medication[]): Notifications.Notificat
   }
   return [...byTime.entries()].map(([time, meds]) => ({
     content: {
-      title: meds.length === 1 ? 'Time for your medicine' : 'Time for your medicines',
+      // e.g. "Morning medicines": the app names slots, not clock times.
+      title: `${doseTimeLabel(time as DoseTime)} ${meds.length === 1 ? 'medicine' : 'medicines'}`,
       body: meds.map((m) => (m.dose ? `${m.name}, ${m.dose}` : m.name)).join(' · '),
       data: { kind: 'medication', time },
     },

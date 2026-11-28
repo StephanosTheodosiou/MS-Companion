@@ -14,6 +14,7 @@ import { deleteQuestion, listQuestions, saveQuestion } from '@/utils/storage';
 import { useColors } from '@/hooks/use-colors';
 import { DoctorQuestion } from '@/types/health';
 import { newId } from '@/utils/id';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 // E7: questions to ask at the next visit. Tap a question to tick it off once asked.
 export default function QuestionsScreen() {
@@ -90,6 +91,7 @@ export default function QuestionsScreen() {
       <Section variant="plain">
         <TextField
           label="New question"
+          maxLength={TEXT_LIMITS.question}
           icon="help-circle"
           value={draft}
           onChangeText={setDraft}
