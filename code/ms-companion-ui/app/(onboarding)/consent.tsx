@@ -14,6 +14,7 @@ import { useAuth } from '@/context/auth-context';
 import { ConsentMap } from '@/types/health';
 import { ApiError } from '@/utils/apiClient';
 import { pushConsents } from '@/utils/patientApi';
+import { requestReminderPermission } from '@/utils/reminders';
 
 // E1, step 3 of 4: one switch per data type. Only symptom data is required for the app to work.
 // The choices are saved on the phone and recorded on the server (POST /api/consent, N4).
@@ -38,7 +39,17 @@ export default function ConsentScreen() {
 
   const onContinue = async () => {
     setSaving(true);
-    const choices = { ...consents, symptoms: true };
+    let choices = { ...consents, symptoms: true };
+    // N5: Reminders switched on here is the moment to ask for the phone's permission.
+    // If the user declines, Reminders stays off and setup carries on.
+    if (choices.notifications && !(await requestReminderPermission())) {
+      choices = { ...choices, notifications: false };
+      setConsents(choices);
+      Alert.alert(
+        'Reminders are off',
+        'Notifications are not allowed for MS Companion on this phone. You can turn reminders on later in Profile.',
+      );
+    }
     try {
       await saveAllConsents(choices);
       await pushConsents(choices);

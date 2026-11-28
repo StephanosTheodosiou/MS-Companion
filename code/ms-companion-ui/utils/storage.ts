@@ -84,6 +84,32 @@ function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
   };
 }
 
+// ---------- Change notices ----------
+// Some data drives things outside the screens, such as the phone's reminders (utils/reminders.ts).
+// Storage announces what changed; the reminder code listens. Screens don't need to know about it.
+
+export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'cleared';
+
+const changeListeners = new Set<(change: DataChange) => void>();
+
+/** Calls `listener` after medicines, blood tests or consents are saved, and after all data is deleted. */
+export function onDataChange(listener: (change: DataChange) => void): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+function announce(change: DataChange): void {
+  for (const listener of changeListeners) {
+    try {
+      listener(change);
+    } catch (e) {
+      console.warn('A data change listener failed', e);
+    }
+  }
+}
+
 export async function getConsents(): Promise<ConsentMap> {
   const values = await Promise.all(
     CONSENT_KEYS.map((key) => getUserValue<boolean>(consentValueKey(key))),
@@ -98,12 +124,14 @@ export async function getConsents(): Promise<ConsentMap> {
 
 export async function setConsent(key: ConsentKey, granted: boolean): Promise<void> {
   await setUserValue(consentValueKey(key), granted);
+  announce('consents');
 }
 
 export async function saveAllConsents(next: ConsentMap): Promise<void> {
   for (const key of CONSENT_KEYS) {
     await setUserValue(consentValueKey(key), next[key]);
   }
+  announce('consents');
 }
 
 export async function getProfile(): Promise<Profile> {
@@ -166,10 +194,12 @@ export async function getMedication(id: string): Promise<Medication | null> {
 
 export async function saveMedication(medication: Medication): Promise<void> {
   await putRecord('medication', medication.id, medication, medication.id);
+  announce('medications');
 }
 
 export async function deleteMedication(id: string): Promise<void> {
   await removeRecord('medication', id);
+  announce('medications');
 }
 
 export async function getDoseLogs(date: string): Promise<DoseLog[]> {
@@ -262,10 +292,12 @@ export async function getBloodTest(id: string): Promise<BloodTest | null> {
 
 export async function saveBloodTest(test: BloodTest): Promise<void> {
   await putRecord('bloodTest', test.id, test, test.id);
+  announce('bloodTests');
 }
 
 export async function deleteBloodTest(id: string): Promise<void> {
   await removeRecord('bloodTest', id);
+  announce('bloodTests');
 }
 
 export async function exportAllData(): Promise<string> {
@@ -318,4 +350,5 @@ export async function deleteAllData(): Promise<void> {
   await deleteUserDatabase();
   await removeDeviceValue('textSize');
   await removeDeviceValue('deviceOnboarded');
+  announce('cleared');
 }
