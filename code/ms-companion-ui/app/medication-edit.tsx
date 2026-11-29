@@ -14,6 +14,7 @@ import { deleteMedication, getMedication, saveMedication } from '@/utils/storage
 import { useColors } from '@/hooks/use-colors';
 import { DoseTime } from '@/types/health';
 import { newId } from '@/utils/id';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 // E3: add or edit a medicine and when it is taken.
 export default function MedicationEditScreen() {
@@ -97,6 +98,7 @@ export default function MedicationEditScreen() {
       <Section variant="plain">
         <TextField
           label="Name"
+          maxLength={TEXT_LIMITS.medicationName}
           icon="plus-square"
           placeholder="For example: Fingolimod"
           value={name}
@@ -109,6 +111,7 @@ export default function MedicationEditScreen() {
         />
         <TextField
           label="Dose"
+          maxLength={TEXT_LIMITS.medicationDose}
           icon="info"
           placeholder="For example: 500 mg, 1 tablet"
           hint="Optional."
@@ -119,7 +122,7 @@ export default function MedicationEditScreen() {
 
       <CheckCards
         header="When do you take it?"
-        options={DOSE_TIMES.map((t) => ({ value: t.value, label: t.label, detail: t.value }))}
+        options={DOSE_TIMES.map((t) => ({ value: t.value, label: t.label }))}
         selected={times}
         onToggle={toggleTime}
       />

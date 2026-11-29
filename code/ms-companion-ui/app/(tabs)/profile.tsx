@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Share } from 'react-native';
+import { Alert, Linking, Share } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Row, SwitchRow } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
@@ -15,6 +15,7 @@ import { ApiError } from '@/utils/apiClient';
 import { bloodTestSummary } from '@/utils/bloodTest';
 import { formatShortDate, formatTime, todayKey } from '@/utils/date';
 import { fetchConsents, pushConsents } from '@/utils/patientApi';
+import { requestReminderPermission, scheduleTestReminder } from '@/utils/reminders';
 import {
   exportAllData,
   getConsents,
@@ -88,7 +89,20 @@ export default function ProfileScreen() {
   );
 
   const onToggle = async (key: ConsentKey, value: boolean) => {
+    // N5: the phone's permission is asked the first time Reminders is switched on, not at app start.
+    if (key === 'notifications' && value && !(await requestReminderPermission())) {
+      Alert.alert(
+        'Notifications are off',
+        'Allow notifications for MS Companion in your phone settings, then switch Reminders on again.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open settings', onPress: () => void Linking.openSettings() },
+        ],
+      );
+      return;
+    }
     setConsents((c) => (c ? { ...c, [key]: value } : c));
+    // Scheduling and cancelling follow automatically once the choice is saved (utils/reminders.ts).
     try {
       // Recorded on the server first (GDPR: the record of the choice), then on the phone.
       await pushConsents({ [key]: value });
@@ -194,6 +208,19 @@ export default function ProfileScreen() {
               />
             ))
           : null}
+        {/* N5 "done when": a reminder 2 minutes ahead. Only in development, never for real users. */}
+        {__DEV__ && consents?.notifications ? (
+          <Row
+            icon="bell"
+            label="Send a test reminder in 2 minutes"
+            description="Development only. Switching Reminders off cancels it."
+            onPress={() =>
+              void scheduleTestReminder().then(() =>
+                Alert.alert('Test reminder set', 'It should arrive in about 2 minutes.'),
+              )
+            }
+          />
+        ) : null}
       </Section>
 
       <Section header="Your data" iconInset>

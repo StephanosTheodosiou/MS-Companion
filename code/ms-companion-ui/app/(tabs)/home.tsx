@@ -15,7 +15,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useTodaysDoses } from '@/hooks/use-todays-doses';
 import { useSyncStatus } from '@/hooks/use-sync-status';
 import { Appointment, CheckIn, EMPTY_PROFILE, Profile } from '@/types/health';
-import { appointmentDetails, appointmentTitle } from '@/utils/appointment';
+import { appointmentDetails, appointmentTitle, nextAppointment } from '@/utils/appointment';
 import { bloodTestSummary } from '@/utils/bloodTest';
 import { daysBetween, formatLongDate, formatTime, todayKey } from '@/utils/date';
 import { getCheckIn, getProfile, listAppointments, listBloodTests } from '@/utils/storage';
@@ -51,7 +51,7 @@ export default function HomeScreen() {
     reloadDoses();
     listAppointments()
       .then((all) => {
-        const next = all.find((a) => a.date >= today) ?? null;
+        const next = nextAppointment(all);
         setSoonVisit(next && daysBetween(today, next.date) <= VISIT_SOON_DAYS ? next : null);
       })
       .catch((e) => console.warn('Could not load appointments', e));

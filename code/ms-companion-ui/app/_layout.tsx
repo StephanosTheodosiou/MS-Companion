@@ -8,6 +8,7 @@ import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { TextSizeProvider } from '@/context/text-size-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useReminderSync } from '@/utils/reminders';
 import { startSync, stopSync, syncNow } from '@/utils/sync';
 
 void SplashScreen.preventAutoHideAsync();
@@ -26,6 +27,8 @@ function RootNavigator() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const { status } = useAuth();
   const isSignedIn = status === 'signedIn';
+  // N5: reminders follow the login state and the user's data (see utils/reminders.ts).
+  useReminderSync(status);
 
   useEffect(() => {
     if (status !== 'loading') {

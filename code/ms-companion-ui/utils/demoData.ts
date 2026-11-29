@@ -127,7 +127,6 @@ export async function loadDemoData(): Promise<void> {
     dueDate: daysAgoKey(2),
     repeat: '13',
     remindDaysBefore: '1',
-    notes: '',
     lastDoneOn: daysAgoKey(92),
   });
   await saveBloodTest({
@@ -136,7 +135,6 @@ export async function loadDemoData(): Promise<void> {
     dueDate: daysAgoKey(-6),
     repeat: '26',
     remindDaysBefore: '7',
-    notes: 'Fasting needed.',
     lastDoneOn: null,
   });
   await saveBloodTest({
@@ -145,7 +143,6 @@ export async function loadDemoData(): Promise<void> {
     dueDate: daysAgoKey(-60),
     repeat: 'none',
     remindDaysBefore: '1',
-    notes: '',
     lastDoneOn: null,
   });
 
