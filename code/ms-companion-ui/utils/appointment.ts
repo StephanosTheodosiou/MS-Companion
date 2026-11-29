@@ -43,7 +43,10 @@ export function upcomingAppointments(all: Appointment[], now: Date = new Date())
 
 /** Appointments that are over, most recent first. */
 export function pastAppointments(all: Appointment[], now: Date = new Date()): Appointment[] {
-  return all.filter((a) => hasPassed(a, now)).sort(byStart).reverse();
+  return all
+    .filter((a) => hasPassed(a, now))
+    .sort(byStart)
+    .reverse();
 }
 
 /** The next appointment that has not ended yet, or null. */

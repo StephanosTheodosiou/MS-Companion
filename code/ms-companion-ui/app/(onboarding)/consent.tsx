@@ -87,9 +87,7 @@ export default function ConsentScreen() {
 
   return (
     <Screen
-      topBar={
-        <StepHeader step={SETUP_STEPS.consent} total={SETUP_STEPS.total} onBack={onBack} />
-      }
+      topBar={<StepHeader step={SETUP_STEPS.consent} total={SETUP_STEPS.total} onBack={onBack} />}
       title="Your data, your choice"
       subtitle="Your account is ready. Now choose what the app may use. You can change this later in Profile."
       footer={<Button label="Continue" onPress={onContinue} disabled={saving} />}>

@@ -100,11 +100,11 @@ export function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
 // Some data drives things outside the screens, such as the phone's reminders (utils/reminders.ts).
 // Storage announces what changed; the reminder code listens. Screens don't need to know about it.
 
-export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'cleared';
+export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'synced' | 'cleared';
 
 const changeListeners = new Set<(change: DataChange) => void>();
 
-/** Calls `listener` after medicines, blood tests or consents are saved, and after all data is deleted. */
+/** Calls `listener` after medicines, blood tests or consents are saved, after sync downloads data, and after all data is deleted. */
 export function onDataChange(listener: (change: DataChange) => void): () => void {
   changeListeners.add(listener);
   return () => {
@@ -120,6 +120,10 @@ function announce(change: DataChange): void {
       console.warn('A data change listener failed', e);
     }
   }
+}
+
+export function announceSyncedData(): void {
+  announce('synced');
 }
 
 export async function getConsents(): Promise<ConsentMap> {

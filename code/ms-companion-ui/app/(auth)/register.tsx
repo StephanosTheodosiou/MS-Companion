@@ -80,7 +80,9 @@ export default function RegisterScreen() {
 
   return (
     <Screen
-      topBar={<StepHeader step={SETUP_STEPS.createAccount} total={SETUP_STEPS.total} onBack={back} />}
+      topBar={
+        <StepHeader step={SETUP_STEPS.createAccount} total={SETUP_STEPS.total} onBack={back} />
+      }
       title="Create your account"
       subtitle="Your account keeps your record safe if you change or lose your phone."
       footer={

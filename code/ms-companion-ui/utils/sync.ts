@@ -14,7 +14,7 @@ import {
   setUserValue,
   type StoredRecord,
 } from '@/utils/localDatabase';
-import { getConsents } from '@/utils/storage';
+import { announceSyncedData, getConsents } from '@/utils/storage';
 import {
   emptySyncLists,
   type MedicationScheduleSyncDto,
@@ -169,6 +169,7 @@ async function runOnce(current: number): Promise<void> {
     await pushAll(current);
     const applied = await pullAll(current);
     if (current !== session) return;
+    if (applied > 0) announceSyncedData();
     const now = new Date().toISOString();
     await setUserValue(LAST_SYNCED_KEY, now);
     update(

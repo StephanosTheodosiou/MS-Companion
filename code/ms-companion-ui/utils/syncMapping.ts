@@ -516,7 +516,6 @@ function bloodTestFromServer(dto: BloodTestSyncDto, force: boolean): ServerRecor
       dueDate: dto.dueDate,
       repeat,
       remindDaysBefore: previous?.remindDaysBefore ?? '1',
-      notes: previous?.notes ?? '',
       lastDoneOn: dto.completedOn,
     };
   });
