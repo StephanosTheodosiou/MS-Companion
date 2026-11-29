@@ -30,11 +30,13 @@ export default function ProfileSetupScreen() {
   return (
     <Screen
       scrollRef={form.scrollRef}
-      topBar={<StepHeader
+      topBar={
+        <StepHeader
           step={SETUP_STEPS.profile}
           total={SETUP_STEPS.total}
           onBack={() => router.back()}
-        />}
+        />
+      }
       title="About you"
       subtitle="This prepares your visit summary. Everything here is optional and you can add it later."
       footer={

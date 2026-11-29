@@ -79,7 +79,7 @@ export interface SideEffect {
 
 // ---------- Relapse log (E3, user story US-01) ----------
 
-export type SyncStatus = 'waiting' | 'synced';
+export type SyncStatus = 'waiting' | 'synced' | 'phoneOnly';
 
 export interface SymptomEntry {
   id: string;

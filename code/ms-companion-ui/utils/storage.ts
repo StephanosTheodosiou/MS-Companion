@@ -11,6 +11,7 @@ import {
   Profile,
   SideEffect,
   SymptomEntry,
+  SyncStatus,
   TextSize,
 } from '@/types/health';
 import {
@@ -20,13 +21,21 @@ import {
   getUserValue,
   isUserDatabaseOpen,
   listRecords,
+  listRecordsWithState,
   putRecord,
   removeDeviceValue,
   removeRecord,
   setDeviceValue,
   setUserValue,
+  type SyncState,
 } from '@/utils/localDatabase';
 import { todayKey } from '@/utils/date';
+
+const SYNC_STATUS: Record<SyncState, SyncStatus> = {
+  pending: 'waiting',
+  synced: 'synced',
+  rejected: 'phoneOnly',
+};
 
 const CONSENT_KEYS: ConsentKey[] = ['symptoms', 'medication', 'location', 'notifications'];
 
@@ -39,7 +48,7 @@ const doseKey = (medicationId: string, date: string, time: string) =>
 // The phone may still hold entries in the older shape. They are upgraded when read, so screens
 // only ever see the current types. Nothing is guessed: unknown answers stay empty (null).
 
-type Legacy<T> = Partial<T> & Record<string, unknown>;
+export type Legacy<T> = Partial<T> & Record<string, unknown>;
 
 /** Old blood tests repeated in months (1, 3, 6, 12); now it is weeks (4, 13, 26, 52). */
 const MONTHS_TO_WEEKS: Record<string, BloodTest['repeat']> = {
@@ -49,7 +58,7 @@ const MONTHS_TO_WEEKS: Record<string, BloodTest['repeat']> = {
   '12': '52',
 };
 
-function upgradeSideEffect(e: Legacy<SideEffect>): SideEffect {
+export function upgradeSideEffect(e: Legacy<SideEffect>): SideEffect {
   const loggedAt = e.loggedAt ?? new Date().toISOString();
   return {
     id: e.id ?? '',
@@ -61,7 +70,7 @@ function upgradeSideEffect(e: Legacy<SideEffect>): SideEffect {
   };
 }
 
-function upgradeSymptomEntry(e: Legacy<SymptomEntry>): SymptomEntry {
+export function upgradeSymptomEntry(e: Legacy<SymptomEntry>): SymptomEntry {
   // Old entries asked one combined question ("fever, infection or very hot?").
   // A "yes" there is kept as hadFever, which leads to the same guidance.
   const combined = e.feverOrHeat === true;
@@ -72,11 +81,11 @@ function upgradeSymptomEntry(e: Legacy<SymptomEntry>): SymptomEntry {
   };
 }
 
-function upgradeAppointment(a: Legacy<Appointment>): Appointment {
+export function upgradeAppointment(a: Legacy<Appointment>): Appointment {
   return { ...(a as Appointment), type: a.type ?? 'Other', endTime: a.endTime ?? null };
 }
 
-function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
+export function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
   const repeat = String(b.repeat ?? 'none');
   const upgraded: Legacy<BloodTest> = {
     ...b,
@@ -91,11 +100,11 @@ function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
 // Some data drives things outside the screens, such as the phone's reminders (utils/reminders.ts).
 // Storage announces what changed; the reminder code listens. Screens don't need to know about it.
 
-export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'cleared';
+export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'synced' | 'cleared';
 
 const changeListeners = new Set<(change: DataChange) => void>();
 
-/** Calls `listener` after medicines, blood tests or consents are saved, and after all data is deleted. */
+/** Calls `listener` after medicines, blood tests or consents are saved, after sync downloads data, and after all data is deleted. */
 export function onDataChange(listener: (change: DataChange) => void): () => void {
   changeListeners.add(listener);
   return () => {
@@ -111,6 +120,10 @@ function announce(change: DataChange): void {
       console.warn('A data change listener failed', e);
     }
   }
+}
+
+export function announceSyncedData(): void {
+  announce('synced');
 }
 
 export async function getConsents(): Promise<ConsentMap> {
@@ -232,8 +245,11 @@ export async function addSideEffect(entry: SideEffect): Promise<void> {
 }
 
 export async function listSymptomEntries(): Promise<SymptomEntry[]> {
-  return (await listRecords<Legacy<SymptomEntry>>('symptomEntry'))
-    .map(upgradeSymptomEntry)
+  return (await listRecordsWithState<Legacy<SymptomEntry>>('symptomEntry'))
+    .map(({ value, syncState }) => ({
+      ...upgradeSymptomEntry(value),
+      syncStatus: SYNC_STATUS[syncState],
+    }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 

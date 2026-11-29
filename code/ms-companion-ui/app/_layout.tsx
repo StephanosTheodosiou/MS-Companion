@@ -2,12 +2,14 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { TextSizeProvider } from '@/context/text-size-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useReminderSync } from '@/utils/reminders';
+import { startSync, stopSync, syncNow } from '@/utils/sync';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -33,6 +35,18 @@ function RootNavigator() {
       SplashScreen.hide();
     }
   }, [status]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    startSync();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncNow();
+    });
+    return () => {
+      subscription.remove();
+      stopSync();
+    };
+  }, [isSignedIn]);
 
   return (
     <ThemeProvider value={NavigationThemes[scheme]}>

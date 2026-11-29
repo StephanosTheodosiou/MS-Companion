@@ -9,9 +9,11 @@ import { OPTIONAL_CONSENTS } from '@/constants/consent';
 import { MS_TYPES } from '@/constants/profile';
 import { useAuth } from '@/context/auth-context';
 import { useTextSize } from '@/context/text-size-context';
+import { useSyncStatus } from '@/hooks/use-sync-status';
 import { ConsentKey, ConsentMap, Profile, TextSize } from '@/types/health';
 import { ApiError } from '@/utils/apiClient';
 import { bloodTestSummary } from '@/utils/bloodTest';
+import { formatShortDate, formatTime, todayKey } from '@/utils/date';
 import { fetchConsents, pushConsents } from '@/utils/patientApi';
 import { requestReminderPermission, scheduleTestReminder } from '@/utils/reminders';
 import {
@@ -22,6 +24,7 @@ import {
   saveAllConsents,
   setConsent,
 } from '@/utils/storage';
+import { requestSync, syncNow, type SyncStatus } from '@/utils/sync';
 
 const TEXT_SIZES: { value: TextSize; label: string }[] = [
   { value: 'normal', label: 'Normal' },
@@ -29,10 +32,32 @@ const TEXT_SIZES: { value: TextSize; label: string }[] = [
   { value: 'xlarge', label: 'Largest' },
 ];
 
+function syncedAtText(iso: string): string {
+  const date = new Date(iso);
+  return todayKey(date) === todayKey()
+    ? `today at ${formatTime(iso)}`
+    : formatShortDate(todayKey(date));
+}
+
+function describeSync(sync: SyncStatus): string {
+  const waiting = `${sync.waiting} ${sync.waiting === 1 ? 'change' : 'changes'} waiting`;
+  const parts: string[] = [];
+  if (sync.phase === 'syncing') parts.push('Syncing…');
+  else if (sync.phase === 'offline') parts.push("Couldn't reach MS Companion. Tap to try again");
+  else if (sync.phase === 'failed') parts.push('The last sync did not finish. Tap to try again');
+  else if (sync.waiting > 0) parts.push(waiting);
+  else if (sync.lastSyncedAt) parts.push(`Synced ${syncedAtText(sync.lastSyncedAt)}`);
+  else parts.push('Not synced yet');
+  if (sync.phase !== 'idle' && sync.phase !== 'syncing' && sync.waiting > 0) parts.push(waiting);
+  if (sync.phoneOnly > 0) parts.push(`${sync.phoneOnly} kept on this phone only`);
+  return parts.join(' · ');
+}
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { size, setSize } = useTextSize();
+  const sync = useSyncStatus();
   const [consents, setConsents] = useState<ConsentMap | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [bloodTestNote, setBloodTestNote] = useState<string | undefined>(undefined);
@@ -82,6 +107,7 @@ export default function ProfileScreen() {
       // Recorded on the server first (GDPR: the record of the choice), then on the phone.
       await pushConsents({ [key]: value });
       await setConsent(key, value);
+      if (value) requestSync(0);
     } catch (e) {
       console.warn('Could not save consent', e);
       setConsents((c) => (c ? { ...c, [key]: !value } : c));
@@ -198,6 +224,13 @@ export default function ProfileScreen() {
       </Section>
 
       <Section header="Your data" iconInset>
+        <Row
+          icon="refresh-cw"
+          label="Sync with your account"
+          description={describeSync(sync)}
+          onPress={() => void syncNow()}
+          accessibilityHint="Syncs your data now"
+        />
         <Row icon="download" label="Export my data" chevron onPress={onExport} />
         <Row
           icon="trash-2"

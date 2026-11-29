@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/app-text';
@@ -13,6 +13,7 @@ import { doseTimeLabel } from '@/constants/medication';
 import { useAuth } from '@/context/auth-context';
 import { useColors } from '@/hooks/use-colors';
 import { useTodaysDoses } from '@/hooks/use-todays-doses';
+import { useSyncStatus } from '@/hooks/use-sync-status';
 import { Appointment, CheckIn, EMPTY_PROFILE, Profile } from '@/types/health';
 import { appointmentDetails, appointmentTitle, nextAppointment } from '@/utils/appointment';
 import { bloodTestSummary } from '@/utils/bloodTest';
@@ -33,32 +34,37 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { allowed: medicationAllowed, doses, reload: reloadDoses, log, undo } = useTodaysDoses();
+  const { dataVersion } = useSyncStatus();
   const [profile, setProfile] = useState<Profile>({ ...EMPTY_PROFILE });
   const [todaysCheckIn, setTodaysCheckIn] = useState<CheckIn | null>(null);
   const [soonVisit, setSoonVisit] = useState<Appointment | null>(null);
   const [bloodTestNote, setBloodTestNote] = useState<string | undefined>(undefined);
 
-  useFocusEffect(
-    useCallback(() => {
-      const today = todayKey();
-      getProfile()
-        .then(setProfile)
-        .catch((e) => console.warn('Could not load profile', e));
-      getCheckIn(today)
-        .then(setTodaysCheckIn)
-        .catch((e) => console.warn('Could not load check-in', e));
-      reloadDoses();
-      listAppointments()
-        .then((all) => {
-          const next = nextAppointment(all); // F16: date and time, shared rule
-          setSoonVisit(next && daysBetween(today, next.date) <= VISIT_SOON_DAYS ? next : null);
-        })
-        .catch((e) => console.warn('Could not load appointments', e));
-      listBloodTests()
-        .then((tests) => setBloodTestNote(bloodTestSummary(tests, today)))
-        .catch((e) => console.warn('Could not load blood tests', e));
-    }, [reloadDoses]),
-  );
+  const load = useCallback(() => {
+    const today = todayKey();
+    getProfile()
+      .then(setProfile)
+      .catch((e) => console.warn('Could not load profile', e));
+    getCheckIn(today)
+      .then(setTodaysCheckIn)
+      .catch((e) => console.warn('Could not load check-in', e));
+    reloadDoses();
+    listAppointments()
+      .then((all) => {
+        const next = nextAppointment(all);
+        setSoonVisit(next && daysBetween(today, next.date) <= VISIT_SOON_DAYS ? next : null);
+      })
+      .catch((e) => console.warn('Could not load appointments', e));
+    listBloodTests()
+      .then((tests) => setBloodTestNote(bloodTestSummary(tests, today)))
+      .catch((e) => console.warn('Could not load blood tests', e));
+  }, [reloadDoses]);
+
+  useFocusEffect(load);
+
+  useEffect(() => {
+    if (dataVersion > 0) load();
+  }, [dataVersion, load]);
 
   const takenCount = doses.filter((dose) => dose.status === 'taken').length;
   const teamName = profile.teamName.trim() || 'your MS team';

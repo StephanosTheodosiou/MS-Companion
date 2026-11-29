@@ -98,11 +98,7 @@ export default function QuestionsScreen() {
           multiline
           placeholder="For example: could the numbness be related to the heat?"
         />
-        <Button
-          label="Add question"
-          onPress={onAdd}
-          disabled={saving || draft.trim() === ''}
-        />
+        <Button label="Add question" onPress={onAdd} disabled={saving || draft.trim() === ''} />
       </Section>
 
       <Section

@@ -116,7 +116,10 @@ function medicationReminders(medications: Medication[]): Notifications.Notificat
   }));
 }
 
-function bloodTestReminders(tests: BloodTest[], now: Date): Notifications.NotificationRequestInput[] {
+function bloodTestReminders(
+  tests: BloodTest[],
+  now: Date,
+): Notifications.NotificationRequestInput[] {
   const requests: Notifications.NotificationRequestInput[] = [];
   for (const test of tests) {
     if (isFinished(test)) continue;

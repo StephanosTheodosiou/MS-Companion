@@ -6,8 +6,14 @@ import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
 import { TopBar } from '@/components/layout/top-bar';
 import { listSymptomEntries } from '@/utils/storage';
-import { SymptomEntry } from '@/types/health';
+import { SymptomEntry, SyncStatus } from '@/types/health';
 import { formatShortDate } from '@/utils/date';
+
+const SYNC_LABEL: Record<SyncStatus, string> = {
+  waiting: 'Waiting to sync',
+  synced: 'Synced',
+  phoneOnly: 'On this phone only',
+};
 
 // E3 / US-01: every new or worse symptom the person logged, newest first.
 export default function SymptomLogScreen() {
@@ -40,7 +46,7 @@ export default function SymptomLogScreen() {
             description={[
               `Started ${formatShortDate(entry.startedOn)}`,
               entry.lastedOver24h ? 'over 24 hours' : null,
-              entry.syncStatus === 'waiting' ? 'Waiting to sync' : 'Synced',
+              SYNC_LABEL[entry.syncStatus],
             ]
               .filter(Boolean)
               .join(' · ')}
