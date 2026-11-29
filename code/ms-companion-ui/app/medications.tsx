@@ -6,7 +6,7 @@ import { Row } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
 import { TopBar } from '@/components/layout/top-bar';
-import { sortTimes } from '@/constants/medication';
+import { doseTimeLabel, sortTimes } from '@/constants/medication';
 import { getConsents, listMedications, listSideEffects } from '@/utils/storage';
 import { Medication, SideEffect } from '@/types/health';
 import { formatShortDate } from '@/utils/date';
@@ -75,7 +75,9 @@ export default function MedicationsScreen() {
             icon="plus-square"
             strong
             label={m.name}
-            description={[m.dose, sortTimes(m.times).join(', ')].filter(Boolean).join(' · ')}
+            description={[m.dose, sortTimes(m.times).map(doseTimeLabel).join(', ')]
+              .filter(Boolean)
+              .join(' · ')}
             chevron
             onPress={() => router.push({ pathname: '/medication-edit', params: { id: m.id } })}
           />

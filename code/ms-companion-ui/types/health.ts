@@ -141,7 +141,6 @@ export interface BloodTest {
   dueDate: string;
   repeat: BloodTestRepeat;
   remindDaysBefore: RemindBefore;
-  notes: string;
   /** YYYY-MM-DD the test was last marked as done, or null if never. */
   lastDoneOn: string | null;
 }

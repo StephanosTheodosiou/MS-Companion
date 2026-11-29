@@ -1,6 +1,8 @@
 import { DoseTime, SideEffectSeverity } from '@/types/health';
 
-// Fixed times keep scheduling to a few big taps instead of a clock picker.
+// Four fixed slots keep scheduling to a few big taps instead of a clock picker.
+// The app shows only the slot name (Morning, Midday, Evening, Bedtime). The value is the time the
+// slot's reminder goes off (utils/reminders.ts) and what is sent to the API as the dose time.
 export const DOSE_TIMES: { value: DoseTime; label: string }[] = [
   { value: '08:00', label: 'Morning' },
   { value: '13:00', label: 'Midday' },
@@ -8,9 +10,9 @@ export const DOSE_TIMES: { value: DoseTime; label: string }[] = [
   { value: '22:00', label: 'Bedtime' },
 ];
 
+/** "Morning", "Midday", "Evening" or "Bedtime" (no clock time is shown). */
 export function doseTimeLabel(time: DoseTime): string {
-  const found = DOSE_TIMES.find((t) => t.value === time);
-  return found ? `${found.label}, ${time}` : time;
+  return DOSE_TIMES.find((t) => t.value === time)?.label ?? time;
 }
 
 /** Sorts times the way they happen in a day. */

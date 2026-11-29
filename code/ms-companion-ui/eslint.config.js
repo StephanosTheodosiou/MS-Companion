@@ -10,4 +10,8 @@ module.exports = defineConfig([
   {
     ignores: ['dist/*', '.expo/*', 'node_modules/*'],
   },
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: { 'import/namespace': 'off' },
+  },
 ]);

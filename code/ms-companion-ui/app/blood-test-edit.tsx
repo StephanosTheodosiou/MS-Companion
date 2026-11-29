@@ -16,6 +16,7 @@ import { BloodTest, BloodTestRepeat, RemindBefore } from '@/types/health';
 import { isFinished, markDone } from '@/utils/bloodTest';
 import { todayKey } from '@/utils/date';
 import { newId } from '@/utils/id';
+import { TEXT_LIMITS } from '@/constants/limits';
 
 /** "2026-11-17" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {
@@ -33,7 +34,6 @@ export default function BloodTestEditScreen() {
   const [dueDate, setDueDate] = useState<string | null>(null);
   const [repeat, setRepeat] = useState<BloodTestRepeat>('none');
   const [remind, setRemind] = useState<RemindBefore>('1');
-  const [notes, setNotes] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [dateError, setDateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -48,7 +48,6 @@ export default function BloodTestEditScreen() {
         setDueDate(t.dueDate);
         setRepeat(t.repeat);
         setRemind(t.remindDaysBefore);
-        setNotes(t.notes);
       })
       .catch((e) => console.warn('Could not load blood test', e));
   }, [editingId]);
@@ -66,7 +65,6 @@ export default function BloodTestEditScreen() {
         dueDate,
         repeat,
         remindDaysBefore: remind,
-        notes: notes.trim(),
         lastDoneOn: existing?.lastDoneOn ?? null,
       });
       router.back();
@@ -88,7 +86,6 @@ export default function BloodTestEditScreen() {
           dueDate: dueDate ?? existing.dueDate,
           repeat,
           remindDaysBefore: remind,
-          notes: notes.trim(),
         }),
       );
       router.back();
@@ -136,6 +133,7 @@ export default function BloodTestEditScreen() {
       <Section variant="plain">
         <TextField
           label="Name"
+          maxLength={TEXT_LIMITS.bloodTestName}
           icon="droplet"
           placeholder="For example: Full blood count"
           value={name}
@@ -175,18 +173,6 @@ export default function BloodTestEditScreen() {
         onSelect={setRemind}
       />
       <AppText variant="footnote">Reminders need Reminders to be turned on in Profile.</AppText>
-
-      <Section variant="plain">
-        <TextField
-          label="Notes"
-          icon="edit-3"
-          placeholder="For example: fasting needed, bring the form"
-          hint="Optional."
-          value={notes}
-          onChangeText={setNotes}
-          multiline
-        />
-      </Section>
 
       {editingId ? (
         <Section iconInset>
