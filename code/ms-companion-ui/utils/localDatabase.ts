@@ -12,7 +12,61 @@ export type RecordType =
   | 'question'
   | 'bloodTest';
 
-export type SyncState = 'pending' | 'synced';
+export type SyncState = 'pending' | 'synced' | 'rejected';
+
+export interface StoredRecord {
+  type: RecordType;
+  key: string;
+  id: string;
+  data: unknown;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  syncState: SyncState;
+}
+
+export interface ServerRecord {
+  type: RecordType;
+  key: string;
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+  force?: boolean;
+  build: (local: StoredRecord | null) => unknown | null;
+}
+
+type RecordRow = {
+  type: string;
+  record_key: string;
+  id: string;
+  data: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  sync_state: string;
+};
+
+const RECORD_COLUMNS = 'type, record_key, id, data, created_at, updated_at, deleted_at, sync_state';
+
+function toStored(row: RecordRow): StoredRecord {
+  return {
+    type: row.type as RecordType,
+    key: row.record_key,
+    id: row.id,
+    data: JSON.parse(row.data),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+    syncState: row.sync_state as SyncState,
+  };
+}
+
+let localChangeListener: (() => void) | undefined;
+
+export function setLocalChangeListener(listener: (() => void) | undefined): void {
+  localChangeListener = listener;
+}
 
 const SCHEMA_VERSION = 1;
 const DEVICE_DATABASE_NAME = 'ms-companion-device.db';
@@ -168,6 +222,7 @@ export async function putRecord(
     now,
     now,
   );
+  localChangeListener?.();
 }
 
 export async function removeRecord(type: RecordType, key: string): Promise<void> {
@@ -181,6 +236,110 @@ export async function removeRecord(type: RecordType, key: string): Promise<void>
     type,
     key,
   );
+  localChangeListener?.();
+}
+
+export async function listRecordsWithState<T>(
+  type: RecordType,
+): Promise<{ value: T; syncState: SyncState }[]> {
+  const db = await userDb();
+  const rows = await db.getAllAsync<{ data: string; sync_state: string }>(
+    'SELECT data, sync_state FROM records WHERE type = ? AND deleted_at IS NULL ORDER BY created_at, record_key',
+    type,
+  );
+  return rows.map((row) => ({
+    value: JSON.parse(row.data) as T,
+    syncState: row.sync_state as SyncState,
+  }));
+}
+
+export async function listPendingRecords(): Promise<StoredRecord[]> {
+  const db = await userDb();
+  const rows = await db.getAllAsync<RecordRow>(
+    `SELECT ${RECORD_COLUMNS} FROM records WHERE sync_state = 'pending' ORDER BY updated_at, record_key`,
+  );
+  return rows.map(toStored);
+}
+
+export async function setSyncState(
+  record: Pick<StoredRecord, 'type' | 'key' | 'updatedAt'>,
+  state: SyncState,
+): Promise<void> {
+  const db = await userDb();
+  await db.runAsync(
+    'UPDATE records SET sync_state = ? WHERE type = ? AND record_key = ? AND updated_at = ?',
+    state,
+    record.type,
+    record.key,
+    record.updatedAt,
+  );
+}
+
+export async function countRecordsBySyncState(): Promise<Record<SyncState, number>> {
+  const db = await userDb();
+  const rows = await db.getAllAsync<{ sync_state: string; total: number }>(
+    'SELECT sync_state, COUNT(*) AS total FROM records GROUP BY sync_state',
+  );
+  const counts: Record<SyncState, number> = { pending: 0, synced: 0, rejected: 0 };
+  for (const row of rows) {
+    if (row.sync_state in counts) counts[row.sync_state as SyncState] = row.total;
+  }
+  return counts;
+}
+
+export async function findStoredRecord(
+  type: RecordType,
+  key: string,
+): Promise<StoredRecord | null> {
+  const db = await userDb();
+  const row = await db.getFirstAsync<RecordRow>(
+    `SELECT ${RECORD_COLUMNS} FROM records WHERE type = ? AND record_key = ?`,
+    type,
+    key,
+  );
+  return row ? toStored(row) : null;
+}
+
+export async function applyServerRecords(records: ServerRecord[]): Promise<number> {
+  if (records.length === 0) return 0;
+  const db = await userDb();
+  let applied = 0;
+  await db.withTransactionAsync(async () => {
+    for (const record of records) {
+      const row = await db.getFirstAsync<RecordRow>(
+        `SELECT ${RECORD_COLUMNS} FROM records WHERE type = ? AND record_key = ?`,
+        record.type,
+        record.key,
+      );
+      const local = row ? toStored(row) : null;
+      if (!local && record.deletedAt) continue;
+      if (local && !record.force && Date.parse(record.updatedAt) <= Date.parse(local.updatedAt)) {
+        continue;
+      }
+      const data = record.build(local);
+      if (data === null) continue;
+      await db.runAsync(
+        `INSERT INTO records (${RECORD_COLUMNS})
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'synced')
+         ON CONFLICT (type, record_key) DO UPDATE SET
+           id = excluded.id,
+           data = excluded.data,
+           created_at = excluded.created_at,
+           updated_at = excluded.updated_at,
+           deleted_at = excluded.deleted_at,
+           sync_state = 'synced'`,
+        record.type,
+        record.key,
+        record.id,
+        JSON.stringify(data),
+        record.createdAt,
+        record.updatedAt,
+        record.deletedAt,
+      );
+      applied += 1;
+    }
+  });
+  return applied;
 }
 
 async function readValue<T>(db: SQLite.SQLiteDatabase, key: string): Promise<T | null> {
