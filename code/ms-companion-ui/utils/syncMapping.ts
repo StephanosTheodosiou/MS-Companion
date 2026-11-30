@@ -16,6 +16,8 @@ import type {
   SideEffect,
   SymptomEntry,
   SymptomKey,
+  TestSession,
+  TestType,
 } from '@/types/health';
 import { todayKey } from '@/utils/date';
 import { symptomGuidance } from '@/utils/guidance';
@@ -41,6 +43,7 @@ import type {
   SyncListName,
   SyncLists,
   SyncStamps,
+  TestSessionSyncDto,
   VisitQuestionSyncDto,
 } from '@/utils/syncApi';
 
@@ -74,6 +77,7 @@ const DOSE_TIME_VALUES = DOSE_TIMES.map((t) => t.value);
 const SEVERITY_VALUES = SEVERITY_OPTIONS.map((s) => s.value);
 const APPOINTMENT_TYPE_VALUES = APPOINTMENT_TYPES.map((t) => t.value);
 const REPEAT_VALUES = REPEAT_OPTIONS.map((r) => r.value);
+const TEST_TYPES: TestType[] = ['FingerTapping', 'SymbolDigit', 'Walking'];
 
 export const isUuid = (value: unknown): value is string =>
   typeof value === 'string' && UUID.test(value);
@@ -171,6 +175,10 @@ export async function toPushLists(
     case 'bloodTest': {
       const dto = bloodTestToDto(record);
       return dto && { bloodTests: [dto] };
+    }
+    case 'testSession': {
+      const dto = testSessionToDto(record);
+      return dto && { testSessions: [dto] };
     }
   }
 }
@@ -352,6 +360,46 @@ function bloodTestToDto(record: StoredRecord): BloodTestSyncDto | null {
   };
 }
 
+function testSessionToDto(record: StoredRecord): TestSessionSyncDto | null {
+  const session = record.data as Partial<TestSession>;
+  const results = Array.isArray(session.results) ? session.results : null;
+  if (
+    !TEST_TYPES.includes(session.testType as TestType) ||
+    (session.status !== 'Completed' && session.status !== 'Aborted') ||
+    !isTimestamp(session.startedAt) ||
+    !isTimestamp(session.endedAt) ||
+    !hasText(session.timeZone) ||
+    !hasText(session.appVersion) ||
+    !results ||
+    results.some(
+      (r) =>
+        !hasText(r.metricCode) ||
+        (r.laterality !== null && r.laterality !== 'Left' && r.laterality !== 'Right') ||
+        !Number.isFinite(r.value) ||
+        r.value < 0,
+    )
+  ) {
+    return null;
+  }
+  return {
+    ...stamps(record),
+    testType: session.testType as TestType,
+    status: session.status,
+    isPractice: session.isPractice === true,
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    timeZone: session.timeZone,
+    appVersion: session.appVersion,
+    deviceModel: textOrNull(session.deviceModel),
+    results: results.map(({ metricCode, laterality, value }) => ({
+      metricCode,
+      laterality,
+      value,
+    })),
+    rawData: session.rawData ?? null,
+  };
+}
+
 function serverStamps(dto: SyncStamps) {
   return {
     id: dto.id,
@@ -395,6 +443,8 @@ export function fromServer(
       return sideEffectFromServer(dto as SideEffectSyncDto, force);
     case 'bloodTests':
       return bloodTestFromServer(dto as BloodTestSyncDto, force);
+    case 'testSessions':
+      return testSessionFromServer(dto as TestSessionSyncDto, force);
     case 'medicationSchedules':
       return null;
   }
@@ -517,6 +567,29 @@ function bloodTestFromServer(dto: BloodTestSyncDto, force: boolean): ServerRecor
       repeat,
       remindDaysBefore: previous?.remindDaysBefore ?? '1',
       lastDoneOn: dto.completedOn,
+    };
+  });
+}
+
+function testSessionFromServer(dto: TestSessionSyncDto, force: boolean): ServerRecord {
+  return serverRecord('testSession', dto.id, dto, force, (local) => {
+    const previous = local?.data as Partial<TestSession> | undefined;
+    return {
+      id: dto.id,
+      testType: dto.testType,
+      status: dto.status,
+      isPractice: dto.isPractice,
+      startedAt: new Date(dto.startedAt).toISOString(),
+      endedAt: new Date(dto.endedAt).toISOString(),
+      timeZone: dto.timeZone,
+      appVersion: dto.appVersion,
+      deviceModel: dto.deviceModel,
+      results: dto.results.map((r) => ({
+        metricCode: r.metricCode,
+        laterality: r.laterality ?? null,
+        value: Number(r.value),
+      })),
+      rawData: previous?.rawData ?? null,
     };
   });
 }

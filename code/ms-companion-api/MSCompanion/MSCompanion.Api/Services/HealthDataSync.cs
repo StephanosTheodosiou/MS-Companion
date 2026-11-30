@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MSCompanion.Api.Dto;
 using MSCompanion.Data.Interfaces;
 using MSCompanion.Data.Models;
 using MSCompanion.Domain.Enums;
+using MSCompanion.Domain.Fhir;
 using MSCompanion.Domain.Rules;
 
 namespace MSCompanion.Api.Services;
@@ -313,6 +315,54 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             ct);
     }
 
+    public Task<SyncRecordResult<TestSessionSyncDto>> PushTestSessionAsync(
+        Guid patientId,
+        TestSessionSyncDto incoming,
+        CancellationToken ct)
+    {
+        if (Validate(incoming, clock.GetUtcNow()) is { } problem)
+        {
+            return Task.FromResult(SyncRecordResult<TestSessionSyncDto>.Rejected(incoming.Id, problem));
+        }
+
+        return UpsertAsync<TestSession, TestSessionSyncDto>(
+            patientId,
+            incoming,
+            () => NewTestSession(incoming),
+            (target, source) =>
+            {
+                Stamp(target, source);
+                return Task.CompletedTask;
+            },
+            existing => existing.TestType != incoming.TestType ? SyncReasons.TestChanged : null,
+            ct);
+    }
+
+    private static TestSession NewTestSession(TestSessionSyncDto source) => new()
+    {
+        TestType = source.TestType,
+        Status = source.Status,
+        IsPractice = source.IsPractice,
+        StartedAt = source.StartedAt.ToUniversalTime(),
+        EndedAt = source.EndedAt.ToUniversalTime(),
+        TimeZone = source.TimeZone,
+        AppVersion = source.AppVersion.Trim(),
+        DeviceModel = Clean(source.DeviceModel),
+        Results = source.Results
+            .Select(r => new TestResult
+            {
+                Id = Guid.NewGuid(),
+                TestType = source.TestType,
+                MetricCode = r.MetricCode,
+                Laterality = r.Laterality,
+                Value = r.Value,
+            })
+            .ToList(),
+        RawData = source.RawData is { } raw
+            ? new TestRawData { FormatVersion = raw.FormatVersion, Payload = raw.Payload.GetRawText() }
+            : null,
+    };
+
     private async Task<SyncRecordResult<TDto>> UpsertAsync<TEntity, TDto>(
         Guid patientId,
         TDto incoming,
@@ -510,6 +560,49 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
                || b.TestName.Trim().Length > BloodTestRules.TestNameMaxLength
                || !BloodTestRules.RepeatValid(b.RepeatEveryWeeks)
                || b.CompletedOn > latest
+            ? SyncReasons.InvalidFields
+            : null;
+    }
+
+    private const int MaxRawDataLength = 512 * 1024;
+    private const decimal MaxResultValue = 1_000_000m;
+
+    private static string? Validate(TestSessionSyncDto t, DateTimeOffset now)
+    {
+        if (CommonProblem(t) is { } problem)
+        {
+            return problem;
+        }
+
+        if (t.EndedAt < t.StartedAt
+            || t.StartedAt > now.AddDays(1)
+            || string.IsNullOrWhiteSpace(t.AppVersion)
+            || t.AppVersion.Trim().Length > 32
+            || t.DeviceModel?.Trim().Length > 100
+            || !SyncService.IsIanaTimeZone(t.TimeZone)
+            || (t.Status == TestSessionStatus.Completed && t.Results.Count == 0))
+        {
+            return SyncReasons.InvalidFields;
+        }
+
+        var metricCodes = TestMetrics.All
+            .Where(m => m.TestType == t.TestType)
+            .Select(m => m.Code)
+            .ToHashSet(StringComparer.Ordinal);
+        var needsHand = t.TestType == TestType.FingerTapping;
+        if (t.Results.Any(r => !metricCodes.Contains(r.MetricCode)
+                               || r.Value < 0
+                               || r.Value > MaxResultValue
+                               || needsHand != (r.Laterality is not null))
+            || t.Results.Select(r => (r.MetricCode, r.Laterality)).Distinct().Count() != t.Results.Count)
+        {
+            return SyncReasons.InvalidResults;
+        }
+
+        return t.RawData is { } raw
+               && (raw.FormatVersion <= 0
+                   || raw.Payload.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array)
+                   || raw.Payload.GetRawText().Length > MaxRawDataLength)
             ? SyncReasons.InvalidFields
             : null;
     }

@@ -28,6 +28,7 @@ export default function ConsentScreen() {
     medication: false,
     location: false,
     notifications: false,
+    functionTests: false,
   });
   const [saving, setSaving] = useState(false);
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using MSCompanion.Data.Models;
 using MSCompanion.Domain.Enums;
 
@@ -33,6 +34,9 @@ public sealed class SyncPushRequest
     [Required, MaxLength(50)]
     public List<BloodTestSyncDto> BloodTests { get; init; } = [];
 
+    [Required, MaxLength(20)]
+    public List<TestSessionSyncDto> TestSessions { get; init; } = [];
+
     public bool IsEmpty() =>
         CheckIns.Count == 0
         && Medications.Count == 0
@@ -42,7 +46,8 @@ public sealed class SyncPushRequest
         && Appointments.Count == 0
         && VisitQuestions.Count == 0
         && SideEffects.Count == 0
-        && BloodTests.Count == 0;
+        && BloodTests.Count == 0
+        && TestSessions.Count == 0;
 }
 
 public sealed class SyncPushResponse
@@ -56,6 +61,7 @@ public sealed class SyncPushResponse
     public List<SyncRecordResult<VisitQuestionSyncDto>> VisitQuestions { get; init; } = [];
     public List<SyncRecordResult<SideEffectSyncDto>> SideEffects { get; init; } = [];
     public List<SyncRecordResult<BloodTestSyncDto>> BloodTests { get; init; } = [];
+    public List<SyncRecordResult<TestSessionSyncDto>> TestSessions { get; init; } = [];
 }
 
 public sealed class SyncPullResponse
@@ -69,6 +75,7 @@ public sealed class SyncPullResponse
     public required List<VisitQuestionSyncDto> VisitQuestions { get; init; }
     public required List<SideEffectSyncDto> SideEffects { get; init; }
     public required List<BloodTestSyncDto> BloodTests { get; init; }
+    public required List<TestSessionSyncDto> TestSessions { get; init; }
 
     public required string? Cursor { get; init; }
 
@@ -87,6 +94,7 @@ public sealed class SyncPullResponse
         VisitQuestions = [],
         SideEffects = [],
         BloodTests = [],
+        TestSessions = [],
         Cursor = null,
         HasMore = false,
         ResetRequired = true,
@@ -398,4 +406,57 @@ public sealed class BloodTestSyncDto : ISyncItem
         UpdatedAt = r.UpdatedAt,
         DeletedAt = r.DeletedAt,
     };
+}
+
+public sealed class TestSessionSyncDto : ISyncItem
+{
+    public required Guid Id { get; init; }
+    public required TestType TestType { get; init; }
+    public required TestSessionStatus Status { get; init; }
+    public bool IsPractice { get; init; }
+    public required DateTimeOffset StartedAt { get; init; }
+    public required DateTimeOffset EndedAt { get; init; }
+    public required string TimeZone { get; init; }
+    public required string AppVersion { get; init; }
+    public string? DeviceModel { get; init; }
+    public required List<TestResultSyncDto> Results { get; init; }
+    public TestRawDataSyncDto? RawData { get; init; }
+    public required DateTimeOffset CreatedAt { get; init; }
+    public required DateTimeOffset UpdatedAt { get; init; }
+    public DateTimeOffset? DeletedAt { get; init; }
+
+    public static TestSessionSyncDto FromEntity(TestSession s) => new()
+    {
+        Id = s.Id,
+        TestType = s.TestType,
+        Status = s.Status,
+        IsPractice = s.IsPractice,
+        StartedAt = s.StartedAt,
+        EndedAt = s.EndedAt,
+        TimeZone = s.TimeZone,
+        AppVersion = s.AppVersion,
+        DeviceModel = s.DeviceModel,
+        Results = s.Results
+            .OrderBy(r => r.MetricCode, StringComparer.Ordinal)
+            .ThenBy(r => r.Laterality)
+            .Select(r => new TestResultSyncDto { MetricCode = r.MetricCode, Laterality = r.Laterality, Value = r.Value })
+            .ToList(),
+        RawData = null,
+        CreatedAt = s.CreatedAt,
+        UpdatedAt = s.UpdatedAt,
+        DeletedAt = s.DeletedAt,
+    };
+}
+
+public sealed class TestResultSyncDto
+{
+    public required string MetricCode { get; init; }
+    public Laterality? Laterality { get; init; }
+    public required decimal Value { get; init; }
+}
+
+public sealed class TestRawDataSyncDto
+{
+    public required short FormatVersion { get; init; }
+    public required JsonElement Payload { get; init; }
 }

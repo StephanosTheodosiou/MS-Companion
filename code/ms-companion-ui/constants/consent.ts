@@ -24,6 +24,12 @@ export const OPTIONAL_CONSENTS: {
     icon: 'bell',
   },
   {
+    key: 'functionTests',
+    label: 'Function tests',
+    description: 'Results of the short hand, thinking and walking tests in the Tests tab.',
+    icon: 'activity',
+  },
+  {
     key: 'location',
     label: 'Location',
     description: 'Only used to warn you about hot days.',

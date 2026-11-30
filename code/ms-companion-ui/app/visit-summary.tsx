@@ -18,6 +18,7 @@ import {
   listQuestions,
   listSideEffects,
   listSymptomEntries,
+  listTestSessions,
 } from '@/utils/storage';
 import { Medication, Profile } from '@/types/health';
 import { formatBirthDate, formatShortDate } from '@/utils/date';
@@ -57,6 +58,7 @@ export default function VisitSummaryScreen() {
             sideEffects,
             questions,
             prof,
+            testSessions,
           ] = await Promise.all([
             listAppointments(),
             listCheckIns(),
@@ -66,6 +68,7 @@ export default function VisitSummaryScreen() {
             listSideEffects(),
             listQuestions(),
             getProfile(),
+            listTestSessions(),
           ]);
           setSummary(
             buildVisitSummary({
@@ -76,6 +79,7 @@ export default function VisitSummaryScreen() {
               medications: meds,
               sideEffects,
               questions,
+              testSessions,
             }),
           );
           setProfile(prof);
@@ -220,6 +224,23 @@ export default function VisitSummaryScreen() {
           />
         ))}
       </Section>
+
+      {summary.tapping ? (
+        <Section
+          header="Function tests"
+          iconInset
+          footer={`${summary.tapping.tests} tapping ${summary.tapping.tests === 1 ? 'test' : 'tests'} in this period. Taps in 10 seconds.`}>
+          {summary.tapping.hands.map((h) => (
+            <Row
+              key={h.hand}
+              icon="target"
+              label={`Finger tapping, ${h.hand.toLowerCase()} hand`}
+              value={`${h.average} taps`}
+              description={`First ${h.first}, latest ${h.last}`}
+            />
+          ))}
+        </Section>
+      ) : null}
 
       <Section
         header="Medication"

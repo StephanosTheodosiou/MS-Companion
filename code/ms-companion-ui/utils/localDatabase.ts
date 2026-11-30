@@ -10,7 +10,8 @@ export type RecordType =
   | 'symptomEntry'
   | 'appointment'
   | 'question'
-  | 'bloodTest';
+  | 'bloodTest'
+  | 'testSession';
 
 export type SyncState = 'pending' | 'synced' | 'rejected';
 

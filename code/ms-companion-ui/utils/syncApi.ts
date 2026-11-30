@@ -1,4 +1,10 @@
-import type { AppointmentType, SideEffectSeverity } from '@/types/health';
+import type {
+  AppointmentType,
+  Hand,
+  SideEffectSeverity,
+  TestSession,
+  TestType,
+} from '@/types/health';
 import { api } from '@/utils/apiClient';
 
 export type CheckInItem = 'Fatigue' | 'Mobility' | 'Pain' | 'Mood' | 'Cognition' | 'Bladder';
@@ -96,6 +102,19 @@ export interface BloodTestSyncDto extends SyncStamps {
   reminderEnabled: boolean;
 }
 
+export interface TestSessionSyncDto extends SyncStamps {
+  testType: TestType;
+  status: TestSession['status'];
+  isPractice: boolean;
+  startedAt: string;
+  endedAt: string;
+  timeZone: string;
+  appVersion: string;
+  deviceModel: string | null;
+  results: { metricCode: string; laterality: Hand | null; value: number }[];
+  rawData: { formatVersion: number; payload: unknown } | null;
+}
+
 export interface SyncLists {
   checkIns: CheckInSyncDto[];
   medications: MedicationSyncDto[];
@@ -106,6 +125,7 @@ export interface SyncLists {
   visitQuestions: VisitQuestionSyncDto[];
   sideEffects: SideEffectSyncDto[];
   bloodTests: BloodTestSyncDto[];
+  testSessions: TestSessionSyncDto[];
 }
 
 export type SyncListName = keyof SyncLists;
@@ -120,6 +140,7 @@ export const SYNC_LIST_NAMES: SyncListName[] = [
   'visitQuestions',
   'sideEffects',
   'bloodTests',
+  'testSessions',
 ];
 
 export const PUSH_LIMITS: Record<SyncListName, number> = {
@@ -132,6 +153,7 @@ export const PUSH_LIMITS: Record<SyncListName, number> = {
   visitQuestions: 50,
   sideEffects: 50,
   bloodTests: 50,
+  testSessions: 10,
 };
 
 export interface SyncRecordResult<T> {
@@ -162,6 +184,7 @@ export function emptySyncLists(): SyncLists {
     visitQuestions: [],
     sideEffects: [],
     bloodTests: [],
+    testSessions: [],
   };
 }
 

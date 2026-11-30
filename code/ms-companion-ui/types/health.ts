@@ -1,6 +1,6 @@
 export type MsType = 'RRMS' | 'SPMS' | 'PPMS' | 'CIS' | 'UNSURE';
 
-export type ConsentKey = 'symptoms' | 'medication' | 'location' | 'notifications';
+export type ConsentKey = 'symptoms' | 'medication' | 'location' | 'notifications' | 'functionTests';
 export type ConsentMap = Record<ConsentKey, boolean>;
 
 export type TextSize = 'normal' | 'large' | 'xlarge';
@@ -143,4 +143,27 @@ export interface BloodTest {
   remindDaysBefore: RemindBefore;
   /** YYYY-MM-DD the test was last marked as done, or null if never. */
   lastDoneOn: string | null;
+}
+
+export type TestType = 'FingerTapping' | 'SymbolDigit' | 'Walking';
+export type Hand = 'Left' | 'Right';
+
+export interface TestResult {
+  metricCode: string;
+  laterality: Hand | null;
+  value: number;
+}
+
+export interface TestSession {
+  id: string;
+  testType: TestType;
+  status: 'Completed' | 'Aborted';
+  isPractice: boolean;
+  startedAt: string;
+  endedAt: string;
+  timeZone: string;
+  appVersion: string;
+  deviceModel: string | null;
+  results: TestResult[];
+  rawData: { formatVersion: number; payload: unknown } | null;
 }
