@@ -60,6 +60,7 @@ const CONSENT_TO_API: Record<ConsentKey, ApiConsentDataType> = {
   medication: 'Medication',
   location: 'Location',
   notifications: 'Reminders',
+  functionTests: 'FunctionTests',
 };
 
 const CONSENT_KEYS = Object.keys(CONSENT_TO_API) as ConsentKey[];
@@ -127,6 +128,7 @@ export async function fetchConsents(): Promise<ServerConsents> {
       medication: granted('medication'),
       location: granted('location'),
       notifications: granted('notifications'),
+      functionTests: granted('functionTests'),
     },
     decided: states.some((s) => s.decidedAt !== null),
   };

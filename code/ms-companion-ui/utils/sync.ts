@@ -242,6 +242,7 @@ async function pushAll(current: number): Promise<void> {
     for (const record of queue) {
       if (current !== session) return;
       if (MEDICATION_TYPES.has(record.type) && !consents.medication) continue;
+      if (record.type === 'testSession' && !consents.functionTests) continue;
       const lists = await toPushLists(record, timeZone);
       if (!lists) {
         await setSyncState(record, 'rejected');

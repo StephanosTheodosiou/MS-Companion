@@ -50,4 +50,12 @@ public interface ISyncRepository
         DateTimeOffset settledBefore,
         int take,
         CancellationToken ct = default);
+
+    Task<IReadOnlyList<TestSession>> GetTestSessionsChangedAsync(
+        Guid patientId,
+        DateTimeOffset? afterServerUpdatedAt,
+        Guid afterId,
+        DateTimeOffset settledBefore,
+        int take,
+        CancellationToken ct = default);
 }

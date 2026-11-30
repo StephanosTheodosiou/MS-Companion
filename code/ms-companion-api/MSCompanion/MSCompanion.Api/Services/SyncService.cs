@@ -35,6 +35,7 @@ public sealed class SyncService(
 
         var symptomsAllowed = await consents.IsGrantedAsync(patientId, ConsentDataType.SymptomCheckins, ct);
         var medicationAllowed = await consents.IsGrantedAsync(patientId, ConsentDataType.Medication, ct);
+        var testsAllowed = await consents.IsGrantedAsync(patientId, ConsentDataType.FunctionTests, ct);
 
         await using var transaction = await sync.BeginTransactionAsync(ct);
 
@@ -101,6 +102,13 @@ public sealed class SyncService(
                 : SyncRecordResult<VisitQuestionSyncDto>.Rejected(incoming.Id, SyncReasons.ConsentRequired));
         }
 
+        foreach (var incoming in request.TestSessions)
+        {
+            response.TestSessions.Add(testsAllowed
+                ? await healthData.PushTestSessionAsync(patientId, incoming, ct)
+                : SyncRecordResult<TestSessionSyncDto>.Rejected(incoming.Id, SyncReasons.ConsentRequired));
+        }
+
         await transaction.CommitAsync(ct);
         return response;
     }
@@ -133,6 +141,12 @@ public sealed class SyncService(
         var questions = await ChangedPage<VisitQuestion>(SyncType.VisitQuestions);
         var sideEffects = await ChangedPage<SideEffect>(SyncType.SideEffects);
         var bloodTests = await ChangedPage<BloodTestReminder>(SyncType.BloodTests);
+        var testCursor = after[SyncType.TestSessions];
+        var testSessions = Page(
+            await sync.GetTestSessionsChangedAsync(
+                patientId, testCursor?.ServerUpdatedAt, testCursor?.Id ?? Guid.Empty, settled, limit + 1, ct),
+            limit,
+            testCursor);
 
         var next = SyncCursorSet.From(new Dictionary<SyncType, SyncCursor?>
         {
@@ -145,6 +159,7 @@ public sealed class SyncService(
             [SyncType.VisitQuestions] = questions.Next,
             [SyncType.SideEffects] = sideEffects.Next,
             [SyncType.BloodTests] = bloodTests.Next,
+            [SyncType.TestSessions] = testSessions.Next,
         });
 
         return new SyncPullResponse
@@ -158,9 +173,11 @@ public sealed class SyncService(
             VisitQuestions = questions.Rows.Select(VisitQuestionSyncDto.FromEntity).ToList(),
             SideEffects = sideEffects.Rows.Select(SideEffectSyncDto.FromEntity).ToList(),
             BloodTests = bloodTests.Rows.Select(BloodTestSyncDto.FromEntity).ToList(),
+            TestSessions = testSessions.Rows.Select(TestSessionSyncDto.FromEntity).ToList(),
             Cursor = next.ToString(),
             HasMore = checkIns.More || medications.More || schedules.More || intakes.More || relapses.More
-                      || appointments.More || questions.More || sideEffects.More || bloodTests.More,
+                      || appointments.More || questions.More || sideEffects.More || bloodTests.More
+                      || testSessions.More,
         };
 
         async Task<(List<T> Rows, SyncCursor? Next, bool More)> ChangedPage<T>(SyncType type)
@@ -193,6 +210,7 @@ public sealed class SyncService(
         [SyncType.VisitQuestions] = typeof(VisitQuestion),
         [SyncType.SideEffects] = typeof(SideEffect),
         [SyncType.BloodTests] = typeof(BloodTestReminder),
+        [SyncType.TestSessions] = typeof(TestSession),
     };
 
     private static (List<T> Rows, SyncCursor? Next, bool More) Page<T>(
@@ -315,7 +333,7 @@ public sealed class SyncService(
         return null;
     }
 
-    private static bool IsIanaTimeZone(string timeZone) =>
+    internal static bool IsIanaTimeZone(string timeZone) =>
         timeZone.Length <= MaxTimeZoneLength
         && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
         && zone.HasIanaId;
@@ -373,4 +391,6 @@ public static class SyncReasons
     public const string UnknownSchedule = "unknown-schedule";
     public const string MedicationChanged = "medication-changed";
     public const string UnknownAppointment = "unknown-appointment";
+    public const string InvalidResults = "invalid-results";
+    public const string TestChanged = "test-changed";
 }

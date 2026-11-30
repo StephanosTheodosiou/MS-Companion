@@ -12,6 +12,8 @@ import {
   SideEffect,
   SymptomEntry,
   SyncStatus,
+  TestSession,
+  TestType,
   TextSize,
 } from '@/types/health';
 import {
@@ -37,7 +39,13 @@ const SYNC_STATUS: Record<SyncState, SyncStatus> = {
   rejected: 'phoneOnly',
 };
 
-const CONSENT_KEYS: ConsentKey[] = ['symptoms', 'medication', 'location', 'notifications'];
+const CONSENT_KEYS: ConsentKey[] = [
+  'symptoms',
+  'medication',
+  'location',
+  'notifications',
+  'functionTests',
+];
 
 const consentValueKey = (key: ConsentKey) => `consent.${key}`;
 
@@ -130,12 +138,7 @@ export async function getConsents(): Promise<ConsentMap> {
   const values = await Promise.all(
     CONSENT_KEYS.map((key) => getUserValue<boolean>(consentValueKey(key))),
   );
-  return {
-    symptoms: values[0] === true,
-    medication: values[1] === true,
-    location: values[2] === true,
-    notifications: values[3] === true,
-  };
+  return Object.fromEntries(CONSENT_KEYS.map((key, i) => [key, values[i] === true])) as ConsentMap;
 }
 
 export async function setConsent(key: ConsentKey, granted: boolean): Promise<void> {
@@ -319,6 +322,16 @@ export async function deleteBloodTest(id: string): Promise<void> {
   announce('bloodTests');
 }
 
+export async function saveTestSession(session: TestSession): Promise<void> {
+  await putRecord('testSession', session.id, session, session.id);
+}
+
+export async function listTestSessions(testType?: TestType): Promise<TestSession[]> {
+  return (await listRecords<TestSession>('testSession'))
+    .filter((s) => !testType || s.testType === testType)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
 export async function exportAllData(): Promise<string> {
   const [
     consents,
@@ -332,6 +345,7 @@ export async function exportAllData(): Promise<string> {
     appointments,
     questions,
     bloodTests,
+    testSessions,
   ] = await Promise.all([
     getConsents(),
     getProfile(),
@@ -344,6 +358,7 @@ export async function exportAllData(): Promise<string> {
     listAppointments(),
     listQuestions(),
     listBloodTests(),
+    listTestSessions(),
   ]);
   return JSON.stringify(
     {
@@ -359,6 +374,7 @@ export async function exportAllData(): Promise<string> {
       appointments,
       questions,
       bloodTests,
+      testSessions,
     },
     null,
     2,

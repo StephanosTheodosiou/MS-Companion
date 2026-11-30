@@ -9,9 +9,13 @@ import {
   SideEffect,
   SymptomEntry,
   SymptomKey,
+  Hand,
+  TestSession,
 } from '@/types/health';
 import { nextAppointment, pastAppointments } from '@/utils/appointment';
 import { daysAgoKey, daysBetween, todayKey } from '@/utils/date';
+import { countsForTrend } from '@/utils/functionTests';
+import { TAPPING_HANDS, tapsFor } from '@/utils/tapping';
 
 // Builds the one-page visit summary (E7) from everything logged since the last visit.
 // Pure function: no storage or screen code, so it is easy to unit test.
@@ -24,6 +28,11 @@ export interface SymptomSummary {
   worst: Rating | null;
   /** Average of the most recent half minus the first half; positive means worse lately. */
   change: number | null;
+}
+
+export interface TappingSummary {
+  tests: number;
+  hands: { hand: Hand; average: number; first: number; last: number }[];
 }
 
 export interface VisitSummary {
@@ -43,6 +52,7 @@ export interface VisitSummary {
   /** date is when the side effect started; severity is null for entries saved before it was asked. */
   sideEffects: { description: string; medicine: string; severity: string | null; date: string }[];
   openQuestions: DoctorQuestion[];
+  tapping: TappingSummary | null;
 }
 
 export const DEFAULT_PERIOD_DAYS = 30;
@@ -60,6 +70,7 @@ export function buildVisitSummary(input: {
   medications: Medication[];
   sideEffects: SideEffect[];
   questions: DoctorQuestion[];
+  testSessions?: TestSession[];
 }): VisitSummary {
   const now = input.now ?? new Date();
   const today = todayKey(now);
@@ -121,7 +132,31 @@ export function buildVisitSummary(input: {
         date: s.startedOn,
       })),
     openQuestions: input.questions.filter((q) => !q.asked),
+    tapping: summarizeTapping(input.testSessions ?? [], inPeriod),
   };
+}
+
+function summarizeTapping(
+  sessions: TestSession[],
+  inPeriod: (date: string) => boolean,
+): TappingSummary | null {
+  const tests = sessions
+    .filter(
+      (s) =>
+        s.testType === 'FingerTapping' &&
+        countsForTrend(s) &&
+        inPeriod(todayKey(new Date(s.startedAt))),
+    )
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  if (tests.length === 0) return null;
+  const hands = TAPPING_HANDS.flatMap((hand) => {
+    const values = tests.map((s) => tapsFor(s, hand)).filter((v): v is number => v !== null);
+    const avg = average(values);
+    return avg === null
+      ? []
+      : [{ hand, average: Math.round(avg), first: values[0], last: values[values.length - 1] }];
+  });
+  return { tests: tests.length, hands };
 }
 
 /** "1.4 of 4, mostly A little" */

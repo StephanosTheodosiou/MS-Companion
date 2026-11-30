@@ -11,6 +11,7 @@ public enum SyncType
     VisitQuestions,
     SideEffects,
     BloodTests,
+    TestSessions,
 }
 
 public readonly struct SyncCursorSet

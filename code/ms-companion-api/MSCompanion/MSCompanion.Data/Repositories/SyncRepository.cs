@@ -133,4 +133,30 @@ public class SyncRepository(AppDbContext context) : ISyncRepository
             .Include(c => c.Answers)
             .ToListAsync(ct);
     }
+
+    public async Task<IReadOnlyList<TestSession>> GetTestSessionsChangedAsync(
+        Guid patientId,
+        DateTimeOffset? afterServerUpdatedAt,
+        Guid afterId,
+        DateTimeOffset settledBefore,
+        int take,
+        CancellationToken ct = default)
+    {
+        var query = context.TestSessions
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(s => s.PatientId == patientId && s.ServerUpdatedAt <= settledBefore);
+
+        if (afterServerUpdatedAt is { } after)
+        {
+            query = query.Where(s => s.ServerUpdatedAt > after || (s.ServerUpdatedAt == after && s.Id > afterId));
+        }
+
+        return await query
+            .OrderBy(s => s.ServerUpdatedAt)
+            .ThenBy(s => s.Id)
+            .Take(take)
+            .Include(s => s.Results)
+            .ToListAsync(ct);
+    }
 }

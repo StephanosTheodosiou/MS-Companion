@@ -17,7 +17,13 @@ import {
 // Made-up sample data for testing and demos (no real patient data).
 // Fills about two weeks of history so the visit summary has something to show.
 export async function loadDemoData(): Promise<void> {
-  await saveAllConsents({ symptoms: true, medication: true, notifications: true, location: false });
+  await saveAllConsents({
+    symptoms: true,
+    medication: true,
+    notifications: true,
+    location: false,
+    functionTests: true,
+  });
   await saveProfile({
     msType: 'RRMS',
     medication: '',

@@ -102,6 +102,19 @@ export function visitSummaryHtml(
     ? `<ol>${summary.openQuestions.map((q) => `<li>${escapeHtml(q.text)}</li>`).join('')}</ol>`
     : empty('No open questions.');
 
+  const tests = summary.tapping
+    ? `<table>${summary.tapping.hands
+        .map((h) =>
+          row(
+            `Finger tapping, ${h.hand.toLowerCase()} hand`,
+            `${h.average} taps in 10 s on average (first ${h.first}, latest ${h.last})`,
+          ),
+        )
+        .join('')}</table><p class="note">${summary.tapping.tests} ${
+        summary.tapping.tests === 1 ? 'test' : 'tests'
+      } in this period. Tracks change over time; not a diagnostic test.</p>`
+    : '';
+
   const next = summary.nextVisit
     ? `Next visit: ${formatShortDate(summary.nextVisit.date)}, ${summary.nextVisit.time}${
         summary.nextVisit.withWhom ? ` with ${escapeHtml(summary.nextVisit.withWhom)}` : ''
@@ -135,6 +148,7 @@ export function visitSummaryHtml(
   </header>
   <h2>Daily check-ins</h2>${checkIns}
   <h2>New or worse symptoms</h2>${symptoms}
+  ${tests ? `<h2>Function tests</h2>${tests}` : ''}
   <h2>Medication</h2>${medication}
   <h2>Questions for the doctor</h2>${questions}
   <footer>Created on ${formatShortDate(summary.to)} with MS Companion from what the patient recorded. It is a record, not a diagnosis.</footer>
