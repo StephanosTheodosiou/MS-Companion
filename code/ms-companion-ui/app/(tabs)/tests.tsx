@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
-import { Badge, Note } from '@/components/ui/notice';
+import { Note } from '@/components/ui/notice';
 import { Row } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
@@ -12,6 +12,7 @@ import { countsForTrend } from '@/utils/functionTests';
 import { getConsents, listTestSessions } from '@/utils/storage';
 import { SYMBOL_SECONDS, symbolSummaryText } from '@/utils/symbolMatching';
 import { TAPPING_SECONDS, tappingSummaryText } from '@/utils/tapping';
+import { walkSummaryText } from '@/utils/walking';
 
 const RECENT = 5;
 
@@ -26,7 +27,7 @@ const TEST_NAMES: Record<TestSession['testType'], string> = {
 function resultText(session: TestSession): string {
   if (session.testType === 'FingerTapping') return `${tappingSummaryText(session)} taps`;
   if (session.testType === 'SymbolDigit') return symbolSummaryText(session);
-  return '';
+  return walkSummaryText(session);
 }
 
 export default function TestsScreen() {
@@ -66,6 +67,7 @@ export default function TestsScreen() {
 
   const lastTapping = sessions.find((s) => s.testType === 'FingerTapping');
   const lastSymbol = sessions.find((s) => s.testType === 'SymbolDigit');
+  const lastWalk = sessions.find((s) => s.testType === 'Walking');
 
   return (
     <Screen
@@ -102,13 +104,18 @@ export default function TestsScreen() {
         />
       </Section>
 
-      <Section header="Coming next" iconInset>
+      <Section header="Walking" iconInset>
         <Row
           icon="navigation"
+          strong
           label="2-minute walk"
-          description="Walk with your phone in your pocket, to check walking."
-          accessory={<Badge label="Soon" />}
-          accessibilityRole="text"
+          description={
+            lastWalk
+              ? `Last: ${dateOf(lastWalk)} · ${resultText(lastWalk)}`
+              : 'Walk with your phone in your pocket. About 3 minutes.'
+          }
+          chevron
+          onPress={() => router.push('/walk-test')}
         />
       </Section>
 

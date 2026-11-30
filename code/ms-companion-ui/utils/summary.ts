@@ -17,6 +17,7 @@ import { daysAgoKey, daysBetween, todayKey } from '@/utils/date';
 import { countsForTrend } from '@/utils/functionTests';
 import { correctFor, SYMBOL_SECONDS } from '@/utils/symbolMatching';
 import { TAPPING_HANDS, TAPPING_SECONDS, tapsFor } from '@/utils/tapping';
+import { cadenceFor } from '@/utils/walking';
 
 // Builds the one-page visit summary (E7) from everything logged since the last visit.
 // Pure function: no storage or screen code, so it is easy to unit test.
@@ -186,6 +187,7 @@ function summarizeFunctionTests(
       ofType('SymbolDigit'),
       correctFor,
     ),
+    ...trendLine('2-minute walk', 'steps a minute', ofType('Walking'), cadenceFor),
   ];
 }
 
