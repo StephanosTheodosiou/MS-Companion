@@ -38,6 +38,23 @@ public class VisitReportRepository(AppDbContext context) : IVisitReportRepositor
             .OrderBy(a => a.StartsAt)
             .FirstOrDefaultAsync(ct);
 
+    public Task<List<TestSession>> GetCompletedTestSessionsAsync(
+        Guid patientId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken ct = default) =>
+        context.TestSessions
+            .AsNoTracking()
+            .Include(s => s.Results)
+            .Where(s => s.PatientId == patientId
+                        && s.Status == TestSessionStatus.Completed
+                        && !s.IsPractice
+                        && s.StartedAt >= fromUtc
+                        && s.StartedAt < toUtc)
+            .OrderBy(s => s.StartedAt)
+            .ThenBy(s => s.Id)
+            .ToListAsync(ct);
+
     public Task<List<CheckIn>> GetCheckInsAsync(
         Guid patientId,
         DateOnly from,

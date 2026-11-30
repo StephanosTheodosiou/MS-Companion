@@ -42,6 +42,12 @@ public interface IVisitReportRepository
 
     Task<List<BloodTestReminder>> GetOpenBloodTestsAsync(Guid patientId, CancellationToken ct = default);
 
+    Task<List<TestSession>> GetCompletedTestSessionsAsync(
+        Guid patientId,
+        DateTimeOffset fromUtc,
+        DateTimeOffset toUtc,
+        CancellationToken ct = default);
+
     Task<List<VisitQuestion>> GetOpenQuestionsAsync(
         Guid patientId,
         Guid? appointmentId,

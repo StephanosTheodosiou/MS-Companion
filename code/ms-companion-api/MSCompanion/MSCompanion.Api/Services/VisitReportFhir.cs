@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Hl7.Fhir.Model;
@@ -20,6 +21,10 @@ public static class VisitReportFhir
     private const string OrdinalValueExtension = "http://hl7.org/fhir/StructureDefinition/ordinalValue";
     private const string ItemControlExtension = "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl";
     private const string ItemControlSystem = "http://hl7.org/fhir/questionnaire-item-control";
+    private const string CategorySystem = "http://terminology.hl7.org/CodeSystem/observation-category";
+    private const string SnomedSystem = "http://snomed.info/sct";
+    private const string UcumSystem = "http://unitsofmeasure.org";
+    private static readonly Laterality[] Hands = [Laterality.Right, Laterality.Left];
 
     private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
 
@@ -28,7 +33,11 @@ public static class VisitReportFhir
     private static readonly JsonSerializerOptions ExportJson =
         new JsonSerializerOptions { NewLine = "\n" }.ForFhir(ModelInfo.ModelInspector).Pretty();
 
-    public static string Build(VisitReport report, PatientEntity patient, IReadOnlyList<CheckIn> checkIns)
+    public static string Build(
+        VisitReport report,
+        PatientEntity patient,
+        IReadOnlyList<CheckIn> checkIns,
+        IReadOnlyList<TestSession> testSessions)
     {
         var patientUrl = Urn(patient.Id);
         var bundle = new Bundle
@@ -52,6 +61,21 @@ public static class VisitReportFhir
             foreach (var checkIn in responses)
             {
                 Add(bundle, Urn(checkIn.Id), ToResponse(checkIn, patientUrl));
+            }
+        }
+
+        var observations = testSessions
+            .OrderBy(s => s.StartedAt)
+            .ThenBy(s => s.Id)
+            .SelectMany(s => ToObservations(s, patientUrl))
+            .ToList();
+        if (observations.Count > 0)
+        {
+            Add(bundle, CanonicalFullUrl("CodeSystem", FunctionTestCodes.TestSystemId), TestCodeSystem());
+            Add(bundle, CanonicalFullUrl("CodeSystem", FunctionTestCodes.MetricSystemId), MetricCodeSystem());
+            foreach (var (fullUrl, observation) in observations)
+            {
+                Add(bundle, fullUrl, observation);
             }
         }
 
@@ -234,6 +258,191 @@ public static class VisitReportFhir
         response.Text = Html(
             $"<p>{Encode(DailyCheckInQuestionnaire.Title)} for {checkIn.LocalDate.ToString("d MMMM yyyy", Culture)}</p><ul>{lines}</ul>");
         return response;
+    }
+
+    private static IEnumerable<(string FullUrl, Observation Resource)> ToObservations(
+        TestSession session,
+        string patientUrl)
+    {
+        if (session.TestType != TestType.FingerTapping)
+        {
+            if (session.Results.Count > 0)
+            {
+                yield return (Urn(session.Id), ToObservation(session, session.Id, session.Results, null, patientUrl));
+            }
+
+            yield break;
+        }
+
+        foreach (var hand in Hands)
+        {
+            var results = session.Results.Where(r => r.Laterality == hand).ToList();
+            if (results.Count == 0)
+            {
+                continue;
+            }
+
+            var id = DerivedId(session.Id, hand.ToString());
+            yield return (Urn(id), ToObservation(session, id, results, hand, patientUrl));
+        }
+    }
+
+    private static Observation ToObservation(
+        TestSession session,
+        Guid id,
+        IEnumerable<TestResult> results,
+        Laterality? hand,
+        string patientUrl)
+    {
+        var definitions = TestMetrics.All.Where(m => m.TestType == session.TestType).ToList();
+        var ordered = results
+            .Where(r => definitions.Any(d => d.Code == r.MetricCode))
+            .OrderBy(r => definitions.FindIndex(d => d.Code == r.MetricCode))
+            .ToList();
+        var display = FunctionTestCodes.Display(session.TestType);
+        var activity = session.TestType == TestType.Walking;
+        var observation = new Observation
+        {
+            Id = id.ToString(),
+            Identifier = [new Identifier(UuidSystem, Urn(id))],
+            Status = ObservationStatus.Final,
+            Category =
+            [
+                new CodeableConcept
+                {
+                    Coding = [new Coding(CategorySystem, activity ? "activity" : "exam", activity ? "Activity" : "Exam")],
+                },
+            ],
+            Code = new CodeableConcept
+            {
+                Coding = [new Coding(FunctionTestCodes.TestSystem, FunctionTestCodes.Code(session.TestType), display)],
+                Text = display,
+            },
+            Subject = new ResourceReference(patientUrl),
+            Performer = [new ResourceReference(patientUrl)],
+            Effective = new Period(
+                new FhirDateTime(LocalTime(session.StartedAt, session.TimeZone)),
+                new FhirDateTime(LocalTime(session.EndedAt, session.TimeZone))),
+            Device = new ResourceReference
+            {
+                Display = $"{session.DeviceModel ?? "Phone"}, MS Companion app {session.AppVersion}",
+            },
+            Component = ordered.Select(r => ToComponent(r, definitions)).ToList(),
+        };
+
+        if (hand is { } side)
+        {
+            observation.BodySite = HandSite(side);
+        }
+
+        var day = LocalTime(session.StartedAt, session.TimeZone).ToString("d MMMM yyyy", Culture);
+        var title = hand is { } h ? $"{display}, {h.ToString().ToLowerInvariant()} hand" : display;
+        var lines = string.Concat(ordered.Select(r =>
+        {
+            var definition = definitions.First(d => d.Code == r.MetricCode);
+            return $"<li>{Encode(definition.Display)}: {r.Value.ToString("0.##", Culture)} "
+                + $"{Encode(FunctionTestCodes.UnitDisplay(definition.UcumUnit))}</li>";
+        }));
+        observation.Text = Html($"<p>{Encode(title)} on {day}</p><ul>{lines}</ul>");
+        return observation;
+    }
+
+    private static Observation.ComponentComponent ToComponent(
+        TestResult result,
+        IReadOnlyList<TestMetricDefinition> definitions)
+    {
+        var definition = definitions.First(d => d.Code == result.MetricCode);
+        return new Observation.ComponentComponent
+        {
+            Code = new CodeableConcept
+            {
+                Coding = [new Coding(FunctionTestCodes.MetricSystem, definition.Code, definition.Display)],
+            },
+            Value = new Quantity
+            {
+                Value = result.Value,
+                Unit = FunctionTestCodes.UnitDisplay(definition.UcumUnit),
+                System = UcumSystem,
+                Code = definition.UcumUnit,
+            },
+        };
+    }
+
+    private static CodeableConcept HandSite(Laterality hand) => hand == Laterality.Right
+        ? new CodeableConcept { Coding = [new Coding(SnomedSystem, "78791008", "Structure of right hand")], Text = "Right hand" }
+        : new CodeableConcept { Coding = [new Coding(SnomedSystem, "85151006", "Structure of left hand")], Text = "Left hand" };
+
+    private static CodeSystem TestCodeSystem()
+    {
+        var concepts = FunctionTestCodes.All
+            .Select(t => new CodeSystem.ConceptDefinitionComponent
+            {
+                Code = FunctionTestCodes.Code(t),
+                Display = FunctionTestCodes.Display(t),
+                Definition = FunctionTestCodes.Definition(t),
+            })
+            .ToList();
+        return new CodeSystem
+        {
+            Id = FunctionTestCodes.TestSystemId,
+            Url = FunctionTestCodes.TestSystem,
+            Version = FunctionTestCodes.SystemVersion,
+            Name = "FunctionTest",
+            Title = "Function tests",
+            Status = PublicationStatus.Active,
+            Experimental = false,
+            Publisher = FhirCanonical.Publisher,
+            Description = "Short tests the patient does on the phone in the MS Companion app. "
+                + "They track change over time and are not diagnostic.",
+            CaseSensitive = true,
+            Content = CodeSystemContentMode.Complete,
+            Count = concepts.Count,
+            Concept = concepts,
+            Text = Html(
+                "<p>Function tests</p><ul>"
+                + string.Concat(concepts.Select(c => $"<li>{c.Code}: {Encode(c.Display ?? c.Code ?? string.Empty)}</li>"))
+                + "</ul>"),
+        };
+    }
+
+    private static CodeSystem MetricCodeSystem()
+    {
+        var concepts = TestMetrics.All
+            .Select(m => new CodeSystem.ConceptDefinitionComponent
+            {
+                Code = m.Code,
+                Display = m.Display,
+                Definition = $"{m.Display}, in {FunctionTestCodes.UnitDisplay(m.UcumUnit)} (UCUM {m.UcumUnit}).",
+            })
+            .ToList();
+        return new CodeSystem
+        {
+            Id = FunctionTestCodes.MetricSystemId,
+            Url = FunctionTestCodes.MetricSystem,
+            Version = FunctionTestCodes.SystemVersion,
+            Name = "FunctionTestMetric",
+            Title = "Function test results",
+            Status = PublicationStatus.Active,
+            Experimental = false,
+            Publisher = FhirCanonical.Publisher,
+            Description = "The values measured by the MS Companion function tests.",
+            CaseSensitive = true,
+            Content = CodeSystemContentMode.Complete,
+            Count = concepts.Count,
+            Concept = concepts,
+            Text = Html(
+                "<p>Function test results</p><ul>"
+                + string.Concat(concepts.Select(c => $"<li>{c.Code}: {Encode(c.Display ?? c.Code ?? string.Empty)}</li>"))
+                + "</ul>"),
+        };
+    }
+
+    private static Guid DerivedId(Guid id, string suffix)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{id}:{suffix}"))[..16];
+        bytes[7] = (byte)((bytes[7] & 0x0F) | 0x80);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes);
     }
 
     private static void Add(Bundle bundle, string fullUrl, Resource resource) =>

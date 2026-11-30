@@ -5,12 +5,14 @@ using MSCompanion.Api.Dto;
 using MSCompanion.Api.Interfaces;
 using MSCompanion.Data.Interfaces;
 using MSCompanion.Data.Models;
+using MSCompanion.Domain.Enums;
 
 namespace MSCompanion.Api.Services;
 
 public sealed class VisitReportService(
     IPatientRepository patients,
     IVisitReportRepository reports,
+    IConsentService consents,
     TimeProvider clock) : IVisitReportService
 {
     public const int DefaultPeriodDays = 90;
@@ -99,7 +101,10 @@ public sealed class VisitReportService(
             UpdatedAt = now,
             SummaryJson = JsonSerializer.Serialize(summary, SummaryJson),
         };
-        report.FhirBundleJson = VisitReportFhir.Build(report, patient, source.CheckIns);
+        var testSessions = await consents.IsGrantedAsync(patientId, ConsentDataType.FunctionTests, ct)
+            ? await reports.GetCompletedTestSessionsAsync(patientId, fromUtc, toUtc, ct)
+            : [];
+        report.FhirBundleJson = VisitReportFhir.Build(report, patient, source.CheckIns, testSessions);
         reports.Add(report);
         await reports.SaveChangesAsync(ct);
 
