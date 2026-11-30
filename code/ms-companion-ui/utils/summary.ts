@@ -9,13 +9,14 @@ import {
   SideEffect,
   SymptomEntry,
   SymptomKey,
-  Hand,
   TestSession,
+  TestType,
 } from '@/types/health';
 import { nextAppointment, pastAppointments } from '@/utils/appointment';
 import { daysAgoKey, daysBetween, todayKey } from '@/utils/date';
 import { countsForTrend } from '@/utils/functionTests';
-import { TAPPING_HANDS, tapsFor } from '@/utils/tapping';
+import { correctFor, SYMBOL_SECONDS } from '@/utils/symbolMatching';
+import { TAPPING_HANDS, TAPPING_SECONDS, tapsFor } from '@/utils/tapping';
 
 // Builds the one-page visit summary (E7) from everything logged since the last visit.
 // Pure function: no storage or screen code, so it is easy to unit test.
@@ -30,9 +31,13 @@ export interface SymptomSummary {
   change: number | null;
 }
 
-export interface TappingSummary {
+export interface FunctionTestLine {
+  label: string;
+  unit: string;
   tests: number;
-  hands: { hand: Hand; average: number; first: number; last: number }[];
+  average: number;
+  first: number;
+  last: number;
 }
 
 export interface VisitSummary {
@@ -52,7 +57,7 @@ export interface VisitSummary {
   /** date is when the side effect started; severity is null for entries saved before it was asked. */
   sideEffects: { description: string; medicine: string; severity: string | null; date: string }[];
   openQuestions: DoctorQuestion[];
-  tapping: TappingSummary | null;
+  functionTests: FunctionTestLine[];
 }
 
 export const DEFAULT_PERIOD_DAYS = 30;
@@ -132,31 +137,56 @@ export function buildVisitSummary(input: {
         date: s.startedOn,
       })),
     openQuestions: input.questions.filter((q) => !q.asked),
-    tapping: summarizeTapping(input.testSessions ?? [], inPeriod),
+    functionTests: summarizeFunctionTests(input.testSessions ?? [], inPeriod),
   };
 }
 
-function summarizeTapping(
+function trendLine(
+  label: string,
+  unit: string,
+  sessions: TestSession[],
+  value: (session: TestSession) => number | null,
+): FunctionTestLine[] {
+  const values = sessions.map(value).filter((v): v is number => v !== null);
+  const avg = average(values);
+  return avg === null
+    ? []
+    : [
+        {
+          label,
+          unit,
+          tests: values.length,
+          average: Math.round(avg),
+          first: values[0],
+          last: values[values.length - 1],
+        },
+      ];
+}
+
+function summarizeFunctionTests(
   sessions: TestSession[],
   inPeriod: (date: string) => boolean,
-): TappingSummary | null {
-  const tests = sessions
-    .filter(
-      (s) =>
-        s.testType === 'FingerTapping' &&
-        countsForTrend(s) &&
-        inPeriod(todayKey(new Date(s.startedAt))),
-    )
+): FunctionTestLine[] {
+  const counted = sessions
+    .filter((s) => countsForTrend(s) && inPeriod(todayKey(new Date(s.startedAt))))
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  if (tests.length === 0) return null;
-  const hands = TAPPING_HANDS.flatMap((hand) => {
-    const values = tests.map((s) => tapsFor(s, hand)).filter((v): v is number => v !== null);
-    const avg = average(values);
-    return avg === null
-      ? []
-      : [{ hand, average: Math.round(avg), first: values[0], last: values[values.length - 1] }];
-  });
-  return { tests: tests.length, hands };
+  const ofType = (type: TestType) => counted.filter((s) => s.testType === type);
+  return [
+    ...TAPPING_HANDS.flatMap((hand) =>
+      trendLine(
+        `Finger tapping, ${hand.toLowerCase()} hand`,
+        `taps in ${TAPPING_SECONDS} s`,
+        ofType('FingerTapping'),
+        (s) => tapsFor(s, hand),
+      ),
+    ),
+    ...trendLine(
+      'Symbol matching',
+      `correct in ${SYMBOL_SECONDS} s`,
+      ofType('SymbolDigit'),
+      correctFor,
+    ),
+  ];
 }
 
 /** "1.4 of 4, mostly A little" */
