@@ -72,6 +72,7 @@ function RootNavigator() {
           <Stack.Screen name="visit-summary" />
           <Stack.Screen name="tapping-test" />
           <Stack.Screen name="symbol-test" />
+          <Stack.Screen name="walk-test" />
         </Stack.Protected>
 
         <Stack.Protected guard={!isSignedIn}>
