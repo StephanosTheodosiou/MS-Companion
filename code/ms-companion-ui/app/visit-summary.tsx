@@ -225,18 +225,18 @@ export default function VisitSummaryScreen() {
         ))}
       </Section>
 
-      {summary.tapping ? (
+      {summary.functionTests.length > 0 ? (
         <Section
           header="Function tests"
           iconInset
-          footer={`${summary.tapping.tests} tapping ${summary.tapping.tests === 1 ? 'test' : 'tests'} in this period. Taps in 10 seconds.`}>
-          {summary.tapping.hands.map((h) => (
+          footer="Averages over this period. The tests track change over time; they do not diagnose anything.">
+          {summary.functionTests.map((line) => (
             <Row
-              key={h.hand}
-              icon="target"
-              label={`Finger tapping, ${h.hand.toLowerCase()} hand`}
-              value={`${h.average} taps`}
-              description={`First ${h.first}, latest ${h.last}`}
+              key={line.label}
+              icon="activity"
+              label={line.label}
+              value={String(line.average)}
+              description={`${line.unit} on average · first ${line.first}, latest ${line.last} · ${line.tests} ${line.tests === 1 ? 'test' : 'tests'}`}
             />
           ))}
         </Section>

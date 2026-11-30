@@ -102,17 +102,17 @@ export function visitSummaryHtml(
     ? `<ol>${summary.openQuestions.map((q) => `<li>${escapeHtml(q.text)}</li>`).join('')}</ol>`
     : empty('No open questions.');
 
-  const tests = summary.tapping
-    ? `<table>${summary.tapping.hands
-        .map((h) =>
+  const tests = summary.functionTests.length
+    ? `<table>${summary.functionTests
+        .map((line) =>
           row(
-            `Finger tapping, ${h.hand.toLowerCase()} hand`,
-            `${h.average} taps in 10 s on average (first ${h.first}, latest ${h.last})`,
+            line.label,
+            `${line.average} ${line.unit} on average (first ${line.first}, latest ${line.last}; ${line.tests} ${line.tests === 1 ? 'test' : 'tests'})`,
           ),
         )
-        .join('')}</table><p class="note">${summary.tapping.tests} ${
-        summary.tapping.tests === 1 ? 'test' : 'tests'
-      } in this period. Tracks change over time; not a diagnostic test.</p>`
+        .join(
+          '',
+        )}</table><p class="note">The tests track change over time; they are not diagnostic.</p>`
     : '';
 
   const next = summary.nextVisit

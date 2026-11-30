@@ -10,24 +10,37 @@ import type { TestSession } from '@/types/health';
 import { formatShortDate, todayKey } from '@/utils/date';
 import { countsForTrend } from '@/utils/functionTests';
 import { getConsents, listTestSessions } from '@/utils/storage';
-import { tappingSummaryText } from '@/utils/tapping';
+import { SYMBOL_SECONDS, symbolSummaryText } from '@/utils/symbolMatching';
+import { TAPPING_SECONDS, tappingSummaryText } from '@/utils/tapping';
 
 const RECENT = 5;
 
 const dateOf = (session: TestSession) => formatShortDate(todayKey(new Date(session.startedAt)));
 
+const TEST_NAMES: Record<TestSession['testType'], string> = {
+  FingerTapping: 'Finger tapping',
+  SymbolDigit: 'Symbol matching',
+  Walking: '2-minute walk',
+};
+
+function resultText(session: TestSession): string {
+  if (session.testType === 'FingerTapping') return `${tappingSummaryText(session)} taps`;
+  if (session.testType === 'SymbolDigit') return symbolSummaryText(session);
+  return '';
+}
+
 export default function TestsScreen() {
   const router = useRouter();
   const { dataVersion } = useSyncStatus();
   const [allowed, setAllowed] = useState<boolean | null>(null);
-  const [tapping, setTapping] = useState<TestSession[]>([]);
+  const [sessions, setSessions] = useState<TestSession[]>([]);
 
   const load = useCallback(() => {
     getConsents()
       .then((consents) => setAllowed(consents.functionTests))
       .catch((e) => console.warn('Could not load consents', e));
-    listTestSessions('FingerTapping')
-      .then((sessions) => setTapping(sessions.filter(countsForTrend)))
+    listTestSessions()
+      .then((all) => setSessions(all.filter(countsForTrend)))
       .catch((e) => console.warn('Could not load tests', e));
   }, []);
 
@@ -51,7 +64,8 @@ export default function TestsScreen() {
     );
   }
 
-  const last = tapping[0];
+  const lastTapping = sessions.find((s) => s.testType === 'FingerTapping');
+  const lastSymbol = sessions.find((s) => s.testType === 'SymbolDigit');
 
   return (
     <Screen
@@ -64,23 +78,31 @@ export default function TestsScreen() {
           strong
           label="Finger tapping"
           description={
-            last
-              ? `Last: ${dateOf(last)} · ${tappingSummaryText(last)} taps`
-              : '10 seconds with each hand. About a minute.'
+            lastTapping
+              ? `Last: ${dateOf(lastTapping)} · ${resultText(lastTapping)}`
+              : `${TAPPING_SECONDS} seconds with each hand. About a minute.`
           }
           chevron
           onPress={() => router.push('/tapping-test')}
         />
       </Section>
 
-      <Section header="Coming next" iconInset>
+      <Section header="Thinking" iconInset>
         <Row
           icon="grid"
+          strong
           label="Symbol matching"
-          description="Match symbols to numbers for 90 seconds, to check thinking speed."
-          accessory={<Badge label="Soon" />}
-          accessibilityRole="text"
+          description={
+            lastSymbol
+              ? `Last: ${dateOf(lastSymbol)} · ${resultText(lastSymbol)}`
+              : `Match symbols to numbers for ${SYMBOL_SECONDS} seconds. About 2 minutes.`
+          }
+          chevron
+          onPress={() => router.push('/symbol-test')}
         />
+      </Section>
+
+      <Section header="Coming next" iconInset>
         <Row
           icon="navigation"
           label="2-minute walk"
@@ -90,14 +112,15 @@ export default function TestsScreen() {
         />
       </Section>
 
-      {tapping.length > 0 ? (
-        <Section header="Recent tapping results" iconInset>
-          {tapping.slice(0, RECENT).map((session) => (
+      {sessions.length > 0 ? (
+        <Section header="Recent results" iconInset>
+          {sessions.slice(0, RECENT).map((session) => (
             <Row
               key={session.id}
               icon="activity"
-              label={dateOf(session)}
-              value={`${tappingSummaryText(session)} taps`}
+              label={TEST_NAMES[session.testType]}
+              description={dateOf(session)}
+              value={resultText(session)}
             />
           ))}
         </Section>
