@@ -18,7 +18,4 @@ public interface IMedicationRepository
 
     /// <summary>Returns false if a unique index was violated (e.g. a reminder slot already answered).</summary>
     Task<bool> TrySaveChangesAsync(CancellationToken ct = default);
-
-    /// <summary>Marks all medication data of the patient as deleted. Does not save.</summary>
-    Task MarkAllDeletedAsync(Guid patientId, DateTimeOffset now, CancellationToken ct = default);
 }

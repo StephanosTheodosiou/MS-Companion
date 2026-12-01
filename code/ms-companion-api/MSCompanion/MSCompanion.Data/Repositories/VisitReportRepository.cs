@@ -83,6 +83,7 @@ public class VisitReportRepository(AppDbContext context) : IVisitReportRepositor
     public Task<List<Medication>> GetMedicationsAsync(Guid patientId, CancellationToken ct = default) =>
         context.Medications
             .AsNoTracking()
+            .Include(m => m.StatusChanges)
             .Where(m => m.PatientId == patientId)
             .ToListAsync(ct);
 
@@ -114,7 +115,7 @@ public class VisitReportRepository(AppDbContext context) : IVisitReportRepositor
         context.BloodTestReminders
             .AsNoTracking()
             .Include(b => b.Medication)
-            .Where(b => b.PatientId == patientId && b.CompletedOn == null)
+            .Where(b => b.PatientId == patientId && (b.CompletedOn == null || b.RepeatEveryWeeks != null))
             .OrderBy(b => b.DueDate)
             .ToListAsync(ct);
 

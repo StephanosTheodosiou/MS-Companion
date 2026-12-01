@@ -86,7 +86,7 @@ public sealed class BloodTestService(
         return BloodTestDto.FromEntity(reminder, Today(patient));
     }
 
-    public async Task<ServiceResult<CompleteBloodTestResponse>> CompleteAsync(
+    public async Task<ServiceResult<BloodTestDto>> CompleteAsync(
         Guid userId,
         Guid reminderId,
         CompleteBloodTestRequest request,
@@ -103,7 +103,7 @@ public sealed class BloodTestService(
             return ServiceError.NotFound;
         }
 
-        if (reminder.CompletedOn is not null)
+        if (BloodTestRules.IsFinished(reminder.RepeatEveryWeeks, reminder.CompletedOn))
         {
             return ServiceError.AlreadyCompleted;
         }
@@ -115,33 +115,21 @@ public sealed class BloodTestService(
             return ServiceError.DateInFuture;
         }
 
-        reminder.CompletedOn = completedOn;
-        reminder.UpdatedAt = clock.GetUtcNow();
-
-        BloodTestReminder? next = null;
-        if (reminder.RepeatEveryWeeks is { } weeks)
+        if (completedOn < reminder.CompletedOn)
         {
-            next = new BloodTestReminder
-            {
-                Id = Guid.CreateVersion7(),
-                PatientId = patient.Id,
-                TestName = reminder.TestName,
-                MedicationId = reminder.MedicationId,
-                Medication = reminder.Medication,
-                DueDate = BloodTestRules.NextDueDate(completedOn, weeks),
-                RepeatEveryWeeks = weeks,
-                ReminderEnabled = reminder.ReminderEnabled,
-            };
-            reminders.Add(next);
+            return ServiceError.BeforeLastCompletion;
         }
 
+        reminder.CompletedOn = completedOn;
+        if (reminder.RepeatEveryWeeks is { } weeks)
+        {
+            reminder.DueDate = BloodTestRules.NextDueDate(completedOn, weeks);
+        }
+
+        reminder.UpdatedAt = clock.GetUtcNow();
         await reminders.SaveChangesAsync(ct);
 
-        return new CompleteBloodTestResponse
-        {
-            Completed = BloodTestDto.FromEntity(reminder, today),
-            Next = next is null ? null : BloodTestDto.FromEntity(next, today),
-        };
+        return BloodTestDto.FromEntity(reminder, today);
     }
 
     public async Task<ServiceResult<bool>> DeleteAsync(Guid userId, Guid reminderId, CancellationToken ct = default)

@@ -26,7 +26,7 @@ public sealed class BloodTestDto
     public required DateTimeOffset UpdatedAt { get; init; }
 
     public static BloodTestStatus StatusOf(BloodTestReminder r, DateOnly today) =>
-        r.CompletedOn is not null ? BloodTestStatus.Completed
+        BloodTestRules.IsFinished(r.RepeatEveryWeeks, r.CompletedOn) ? BloodTestStatus.Completed
         : r.DueDate < today ? BloodTestStatus.Overdue
         : BloodTestStatus.Upcoming;
 
@@ -44,13 +44,6 @@ public sealed class BloodTestDto
         CreatedAt = r.CreatedAt,
         UpdatedAt = r.UpdatedAt,
     };
-}
-
-public sealed class CompleteBloodTestResponse
-{
-    public required BloodTestDto Completed { get; init; }
-
-    public BloodTestDto? Next { get; init; }
 }
 
 public sealed class SaveBloodTestRequest : IValidatableObject

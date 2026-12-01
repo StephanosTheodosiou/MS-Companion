@@ -11,4 +11,7 @@ public static class BloodTestRules
 
     public static DateOnly NextDueDate(DateOnly completedOn, short repeatEveryWeeks) =>
         completedOn.AddDays(repeatEveryWeeks * 7);
+
+    public static bool IsFinished(short? repeatEveryWeeks, DateOnly? completedOn) =>
+        repeatEveryWeeks is null && completedOn is not null;
 }

@@ -8,6 +8,7 @@ public enum ServiceError
     AlreadyLogged,
     AlreadyCompleted,
     DateInFuture,
+    BeforeLastCompletion,
     IncorrectPassword,
     AppointmentInPast,
     FhirNotAvailable,

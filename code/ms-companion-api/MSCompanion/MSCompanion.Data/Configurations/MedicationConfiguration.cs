@@ -23,6 +23,24 @@ public class MedicationConfiguration : IEntityTypeConfiguration<Medication>
     }
 }
 
+public class MedicationStatusChangeConfiguration : IEntityTypeConfiguration<MedicationStatusChange>
+{
+    public void Configure(EntityTypeBuilder<MedicationStatusChange> builder)
+    {
+        builder.ToTable("medication_status_change");
+
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+
+        builder.HasOne(c => c.Medication)
+            .WithMany(m => m.StatusChanges)
+            .HasForeignKey(c => c.MedicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(c => new { c.MedicationId, c.ChangedAt });
+    }
+}
+
 public class MedicationScheduleConfiguration : IEntityTypeConfiguration<MedicationSchedule>
 {
     public void Configure(EntityTypeBuilder<MedicationSchedule> builder)

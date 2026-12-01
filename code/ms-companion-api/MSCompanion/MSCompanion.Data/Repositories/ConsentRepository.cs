@@ -31,4 +31,57 @@ public class ConsentRepository(AppDbContext context) : IConsentRepository
         context.ConsentRecords.AddRange(records);
         await context.SaveChangesAsync(ct);
     }
+
+    public async Task MarkCoveredDataDeletedAsync(
+        Guid patientId,
+        IReadOnlyCollection<ConsentDataType> withdrawn,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
+        var rows = new List<PatientOwnedEntity>();
+
+        if (withdrawn.Contains(ConsentDataType.Medication))
+        {
+            rows.AddRange(await Live<Medication>(patientId, ct));
+            rows.AddRange(await Live<MedicationSchedule>(patientId, ct));
+            rows.AddRange(await Live<MedicationIntake>(patientId, ct));
+            rows.AddRange(await Live<SideEffect>(patientId, ct));
+            rows.AddRange(await Live<BloodTestReminder>(patientId, ct));
+        }
+
+        if (withdrawn.Contains(ConsentDataType.SymptomCheckins))
+        {
+            rows.AddRange(await Live<CheckIn>(patientId, ct));
+            rows.AddRange(await Live<RelapseLogEntry>(patientId, ct));
+            rows.AddRange(await Live<Appointment>(patientId, ct));
+            rows.AddRange(await Live<VisitQuestion>(patientId, ct));
+        }
+
+        if (withdrawn.Contains(ConsentDataType.FunctionTests))
+        {
+            rows.AddRange(await Live<TestSession>(patientId, ct));
+        }
+
+        if (withdrawn.Any(ReportedTypes.Contains))
+        {
+            rows.AddRange(await Live<VisitReport>(patientId, ct));
+        }
+
+        foreach (var row in rows)
+        {
+            row.DeletedAt = now;
+            row.UpdatedAt = now;
+        }
+    }
+
+    private static readonly ConsentDataType[] ReportedTypes =
+    [
+        ConsentDataType.Medication,
+        ConsentDataType.SymptomCheckins,
+        ConsentDataType.FunctionTests,
+    ];
+
+    private async Task<List<T>> Live<T>(Guid patientId, CancellationToken ct)
+        where T : PatientOwnedEntity =>
+        await context.Set<T>().Where(e => e.PatientId == patientId).ToListAsync(ct);
 }

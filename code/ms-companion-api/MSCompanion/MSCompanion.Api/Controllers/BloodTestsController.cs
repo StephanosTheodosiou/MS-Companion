@@ -54,12 +54,12 @@ public sealed class BloodTestsController(IBloodTestService bloodTests) : Control
         Run(userId => bloodTests.UpdateAsync(userId, id, request, ct));
 
     [HttpPost("{id:guid}/complete")]
-    [ProducesResponseType<CompleteBloodTestResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<BloodTestDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<CompleteBloodTestResponse>> Complete(
+    public Task<ActionResult<BloodTestDto>> Complete(
         Guid id,
         CompleteBloodTestRequest request,
         CancellationToken ct) =>
@@ -106,6 +106,10 @@ public sealed class BloodTestsController(IBloodTestService bloodTests) : Control
                 statusCode: 400,
                 title: "Completion date is in the future",
                 detail: "Use today or an earlier date."),
+            ServiceError.BeforeLastCompletion => Problem(
+                statusCode: 400,
+                title: "Completion date is before the last one",
+                detail: "Use the date of this test, which is after the last time it was done."),
             _ => Problem(statusCode: 404, title: "Not found"),
         };
 }

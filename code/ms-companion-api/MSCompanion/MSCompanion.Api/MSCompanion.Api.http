@@ -305,7 +305,7 @@ Content-Type: application/json
   "repeatEveryWeeks": 12
 }
 
-### Mark it done (creates the next one when it repeats)
+### Mark it done (a repeating test moves its due date forward)
 POST {{baseUrl}}/api/blood-tests/{{addBloodTest.response.body.$.id}}/complete
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: application/json
