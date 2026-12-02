@@ -1,4 +1,4 @@
-import { router, type Href } from 'expo-router';
+import { router, useRootNavigationState, type Href } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -26,6 +26,7 @@ import {
 //   - every blood test on its reminder date (utils/bloodTest.ts works out the date)
 //   - one check-in nudge a day
 //   - one weekly nudge for the function tests
+//   - one last reminder at the end of the window, asking to open the app again
 //
 // The check-in nudge, the medicine reminders and the weekly test nudge are NOT repeating
 // notifications: a repeating one cannot be told to stay quiet. Instead each occurrence for the
@@ -50,6 +51,8 @@ const CHECK_IN_TIME = { hour: 20, minute: 0 };
 const TEST_REMINDER = { weekday: 1, hour: 10, minute: 0 };
 /** A test done within this many days before the nudge counts as this week's test. */
 const TEST_REMINDER_QUIET_DAYS = 6;
+/** The last reminder of the window, at this hour, asks the person to open the app again. */
+const RENEW_HOUR = 12;
 /** How many weekly test nudges are scheduled ahead. */
 const TEST_REMINDER_WEEKS = 4;
 /**
@@ -196,6 +199,23 @@ function bloodTestReminders(tests: BloodTest[], now: Date): Planned[] {
   return planned;
 }
 
+/**
+ * Reminders only cover the next few days, and they are scheduled again whenever the app opens.
+ * For someone who stops opening the app they would end without a word, so the last day of the
+ * window gets one more notification asking them to open it. Opening the app schedules a new
+ * window, and this one moves forward with it.
+ */
+function renewalReminder(now: Date, daysAhead: number): Planned {
+  return {
+    at: dayAt(now, daysAhead - 1, RENEW_HOUR, 0),
+    content: {
+      title: 'Keep your reminders coming',
+      body: 'Open MS Companion to keep your reminders coming.',
+      data: { kind: 'renew' },
+    },
+  };
+}
+
 function checkInReminders(checkedInToday: boolean, now: Date, daysAhead: number): Planned[] {
   const planned: Planned[] = [];
   for (let day = 0; day < daysAhead; day++) {
@@ -251,47 +271,74 @@ function reminderTarget(data: unknown): { href: Href; tab?: boolean } | null {
     case 'tests':
       return { href: '/tests', tab: true };
     default:
-      return null; // e.g. the test reminder: just opens the app
+      return null; // e.g. the test reminder or "keep your reminders coming": just opens the app
   }
 }
 
 /** Taps already acted on, so a tap is never handled twice (e.g. after logging out and in). */
 const handledTaps = new Set<string>();
 
-function openReminder(response: Notifications.NotificationResponse): void {
+/** The screen a tap should open, kept until the app is ready to navigate. */
+let pendingTarget: { href: Href; tab?: boolean } | null = null;
+
+function rememberTap(response: Notifications.NotificationResponse): void {
   if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
   const { identifier, content } = response.notification.request;
   const id = `${identifier}|${response.notification.date}`;
   if (handledTaps.has(id)) return;
   handledTaps.add(id);
-  const target = reminderTarget(content.data);
+  pendingTarget = reminderTarget(content.data);
+}
+
+/** Opens the remembered screen. Never throws: a failed tap just leaves the app where it is. */
+function openPendingTarget(): void {
+  const target = pendingTarget;
+  pendingTarget = null;
   if (!target) return;
-  if (target.tab) router.navigate(target.href);
-  else router.push(target.href);
+  try {
+    // `navigate` instead of `push`: it never stacks a second copy of a screen that is already open.
+    router.navigate(target.href);
+  } catch (e) {
+    console.warn('Could not open the screen for a reminder', e);
+  }
 }
 
 /**
  * Opens the right screen when a reminder is tapped, whether the app was closed, in the
- * background or open. Only while signed in: a tap that arrives earlier waits for the login.
- * Used once, in app/_layout.tsx.
+ * background or open. Only while signed in: a tap that arrives earlier waits for the login,
+ * and the screen opens once the navigation is ready. Used once, in app/_layout.tsx.
  */
 export function useReminderTaps(status: 'loading' | 'signedIn' | 'signedOut'): void {
+  const navigationReady = useRootNavigationState()?.key != null;
+
   useEffect(() => {
     if (!supported || status !== 'signedIn') return;
     let active = true;
+    const handle = (response: Notifications.NotificationResponse) => {
+      rememberTap(response);
+      // Acted on: clear it, or the app could open the same screen again at a later start.
+      try {
+        Notifications.clearLastNotificationResponse();
+      } catch (e) {
+        console.warn('Could not clear the tapped reminder', e);
+      }
+      // A moment's wait, so the app has finished opening before it navigates.
+      setTimeout(() => active && navigationReady && openPendingTarget(), 800);
+    };
     // The tap that started the app.
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (active && response) openReminder(response);
-      })
-      .catch((e) => console.warn('Could not read the reminder that opened the app', e));
+    try {
+      const response = Notifications.getLastNotificationResponse();
+      if (response) handle(response);
+    } catch (e) {
+      console.warn('Could not read the reminder that opened the app', e);
+    }
     // Taps while the app is running.
-    const subscription = Notifications.addNotificationResponseReceivedListener(openReminder);
+    const subscription = Notifications.addNotificationResponseReceivedListener(handle);
     return () => {
       active = false;
       subscription.remove();
     };
-  }, [status]);
+  }, [status, navigationReady]);
 }
 
 // Runs one reschedule at a time, so two quick changes can't interleave cancel and schedule.
@@ -335,18 +382,20 @@ export function syncReminders(): Promise<void> {
     const bloodTests = bloodTestReminders(tests, now);
     const doseTimes = new Set(medications.flatMap((m) => m.times));
     const perDay = 1 + doseTimes.size;
-    const room = MAX_SCHEDULED - weekly.length - bloodTests.length;
+    // One place is kept for the "open the app" reminder at the end of the window.
+    const room = MAX_SCHEDULED - 1 - weekly.length - bloodTests.length;
     const daysAhead = Math.max(MIN_DAYS_AHEAD, Math.min(MAX_DAYS_AHEAD, Math.floor(room / perDay)));
 
     const loggedToday = new Set(loggedDoses.map((l) => `${l.medicationId}|${l.time}`));
-    const planned = [
+    const planned: Planned[] = [
       ...checkInReminders(checkIn !== null, now, daysAhead),
       ...medicationReminders(medications, loggedToday, now, daysAhead),
       ...bloodTests,
       ...weekly,
     ]
       .sort((a, b) => a.at.getTime() - b.at.getTime())
-      .slice(0, MAX_SCHEDULED); // the phone keeps only the soonest ones anyway
+      .slice(0, MAX_SCHEDULED - 1); // the phone keeps only the soonest ones anyway
+    planned.push(renewalReminder(now, daysAhead));
 
     for (const { at, content } of planned) {
       await Notifications.scheduleNotificationAsync({
