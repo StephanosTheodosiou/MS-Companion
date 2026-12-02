@@ -80,6 +80,10 @@ Content-Type: application/json
   "timeZone": "Europe/Nicosia"
 }
 
+### Download all my data (GDPR access and portability): one JSON file
+GET {{baseUrl}}/api/patient/me/export
+Authorization: Bearer {{login.response.body.$.token}}
+
 ### My consent choices (one entry per data type; never decided = not granted)
 GET {{baseUrl}}/api/consent
 Authorization: Bearer {{login.response.body.$.token}}
