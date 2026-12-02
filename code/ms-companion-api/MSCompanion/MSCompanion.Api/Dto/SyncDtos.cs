@@ -425,7 +425,9 @@ public sealed class TestSessionSyncDto : ISyncItem
     public required DateTimeOffset UpdatedAt { get; init; }
     public DateTimeOffset? DeletedAt { get; init; }
 
-    public static TestSessionSyncDto FromEntity(TestSession s) => new()
+    public static TestSessionSyncDto FromEntity(TestSession s) => FromEntity(s, includeRawData: false);
+
+    public static TestSessionSyncDto FromEntity(TestSession s, bool includeRawData) => new()
     {
         Id = s.Id,
         TestType = s.TestType,
@@ -441,11 +443,19 @@ public sealed class TestSessionSyncDto : ISyncItem
             .ThenBy(r => r.Laterality)
             .Select(r => new TestResultSyncDto { MetricCode = r.MetricCode, Laterality = r.Laterality, Value = r.Value })
             .ToList(),
-        RawData = null,
+        RawData = includeRawData && s.RawData is { } raw
+            ? new TestRawDataSyncDto { FormatVersion = raw.FormatVersion, Payload = ParseJson(raw.Payload) }
+            : null,
         CreatedAt = s.CreatedAt,
         UpdatedAt = s.UpdatedAt,
         DeletedAt = s.DeletedAt,
     };
+
+    private static JsonElement ParseJson(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 }
 
 public sealed class TestResultSyncDto

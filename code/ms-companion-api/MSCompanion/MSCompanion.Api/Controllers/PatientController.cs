@@ -11,7 +11,7 @@ namespace MSCompanion.Api.Controllers;
 [Authorize]
 [Route("api/[controller]")]
 [Produces("application/json")]
-public sealed class PatientController(IPatientService patients) : ControllerBase
+public sealed class PatientController(IPatientService patients, IDataExportService exports) : ControllerBase
 {
     /// <summary>Returns the signed-in user's profile.</summary>
     [HttpGet("me")]
@@ -44,6 +44,27 @@ public sealed class PatientController(IPatientService patients) : ControllerBase
 
         var profile = await patients.UpdateProfileAsync(userId, request, ct);
         return profile is null ? PatientNotFound() : Ok(profile);
+    }
+
+    [HttpGet("me/export")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> ExportMe(CancellationToken ct)
+    {
+        if (User.GetUserId() is not { } userId)
+        {
+            return Unauthorized();
+        }
+
+        var result = await exports.ExportAsync(userId, ct);
+        if (result.Value is not { } file)
+        {
+            return PatientNotFound();
+        }
+
+        return File(file.Content, "application/json", file.FileName);
     }
 
     private ObjectResult PatientNotFound() => Problem(
