@@ -3,6 +3,7 @@ import { StyleProp, View, ViewStyle } from 'react-native';
 import { radius, shadow } from '@/constants/design-tokens';
 import { makeStyles } from '@/hooks/use-colors';
 
+// Kept on purpose: Section (components/layout/section.tsx) draws its grouped rows inside this card.
 export function Card({
   children,
   style,

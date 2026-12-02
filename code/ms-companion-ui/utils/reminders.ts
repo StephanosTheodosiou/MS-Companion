@@ -1,22 +1,44 @@
+import { router, type Href } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { doseTimeLabel } from '@/constants/medication';
-import type { BloodTest, DoseTime, Medication } from '@/types/health';
+import type { BloodTest, DoseTime, Medication, TestSession } from '@/types/health';
 import { isFinished, reminderDate } from '@/utils/bloodTest';
-import { getConsents, listBloodTests, listMedications, onDataChange } from '@/utils/storage';
+import { todayKey } from '@/utils/date';
+import { countsForTrend } from '@/utils/functionTests';
+import {
+  getCheckIn,
+  getConsents,
+  getDoseLogs,
+  listBloodTests,
+  listMedications,
+  listTestSessions,
+  onDataChange,
+} from '@/utils/storage';
 
 // N5 / E3: all of the app's reminders, in one place. Screens never schedule anything themselves:
-// storage announces when medicines, blood tests or consents change, and this file reschedules.
+// storage announces when medicines, blood tests, consents, check-ins, dose logs or test results
+// change, and this file reschedules.
 //
-//   - every medication time (one notification per time, listing the medicines due then)
+//   - every medication time (one notification per time, listing the medicines still to take then)
 //   - every blood test on its reminder date (utils/bloodTest.ts works out the date)
-//   - one daily check-in nudge
+//   - one check-in nudge a day
+//   - one weekly nudge for the function tests
+//
+// The check-in nudge, the medicine reminders and the weekly test nudge are NOT repeating
+// notifications: a repeating one cannot be told to stay quiet. Instead each occurrence for the
+// next few days is scheduled on its own, and today's is left out once it has been done (check-in
+// saved, every dose at that time logged, a test done in the last week). Every change above, and
+// every time the app comes back to the front, schedules again, so the window keeps moving forward.
+//
+// Tapping a reminder opens the screen it is about (see useReminderTaps).
 //
 // Only while the Reminders consent is on. Medicine and blood-test reminders also need the
-// Medication consent (they are medication data). Turning a consent off, logging out or deleting
-// all data cancels the reminders that depend on it. These are local notifications: they work in Expo Go (only push
+// Medication consent (they are medication data), and the weekly test nudge needs the Function
+// tests consent. Turning a consent off, logging out or deleting all data cancels the reminders
+// that depend on it. These are local notifications: they work in Expo Go (only push
 // notifications from a server need a development build).
 
 const CHANNEL_ID = 'reminders';
@@ -24,6 +46,19 @@ const CHANNEL_ID = 'reminders';
 const BLOOD_TEST_HOUR = 9;
 /** The daily check-in nudge. */
 const CHECK_IN_TIME = { hour: 20, minute: 0 };
+/** The weekly function-test nudge: Mondays (0 = Sunday ... 6 = Saturday) at 10:00. */
+const TEST_REMINDER = { weekday: 1, hour: 10, minute: 0 };
+/** A test done within this many days before the nudge counts as this week's test. */
+const TEST_REMINDER_QUIET_DAYS = 6;
+/** How many weekly test nudges are scheduled ahead. */
+const TEST_REMINDER_WEEKS = 4;
+/**
+ * iPhones keep at most 64 scheduled notifications (the soonest ones). We stay a little below, and
+ * look ahead as many days as that allows (at least 3, at most 14).
+ */
+const MAX_SCHEDULED = 60;
+const MIN_DAYS_AHEAD = 3;
+const MAX_DAYS_AHEAD = 14;
 
 const supported = Platform.OS !== 'web';
 
@@ -90,67 +125,174 @@ export async function requestReminderPermission(): Promise<boolean> {
 
 // ---------- Scheduling ----------
 
+/** A reminder and the moment it goes off. */
+interface Planned {
+  at: Date;
+  content: Notifications.NotificationContentInput;
+}
+
 /** "08:00" -> { hour: 8, minute: 0 } */
 function parseTime(time: string): { hour: number; minute: number } {
   const [hour, minute] = time.split(':').map(Number);
   return { hour, minute };
 }
 
-function medicationReminders(medications: Medication[]): Notifications.NotificationRequestInput[] {
+/** `daysAhead` days after today, at the given time (local time, so clock changes are fine). */
+function dayAt(now: Date, daysAhead: number, hour: number, minute: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, hour, minute);
+}
+
+function medicationReminders(
+  medications: Medication[],
+  /** Doses already logged today, as "medicationId|time". */
+  loggedToday: Set<string>,
+  now: Date,
+  daysAhead: number,
+): Planned[] {
   const byTime = new Map<string, Medication[]>();
   for (const m of medications) {
     for (const time of m.times) byTime.set(time, [...(byTime.get(time) ?? []), m]);
   }
-  return [...byTime.entries()].map(([time, meds]) => ({
-    content: {
-      // e.g. "Morning medicines": the app names slots, not clock times.
-      title: `${doseTimeLabel(time as DoseTime)} ${meds.length === 1 ? 'medicine' : 'medicines'}`,
-      body: meds.map((m) => (m.dose ? `${m.name}, ${m.dose}` : m.name)).join(' · '),
-      data: { kind: 'medication', time },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      ...parseTime(time),
-      ...channel(),
-    },
-  }));
+  const planned: Planned[] = [];
+  for (const [time, meds] of byTime) {
+    const { hour, minute } = parseTime(time);
+    for (let day = 0; day < daysAhead; day++) {
+      const at = dayAt(now, day, hour, minute);
+      if (at <= now) continue;
+      // Today only the medicines not logged yet; if all are logged there is nothing to remind.
+      const due = day === 0 ? meds.filter((m) => !loggedToday.has(`${m.id}|${time}`)) : meds;
+      if (due.length === 0) continue;
+      planned.push({
+        at,
+        content: {
+          // e.g. "Morning medicines": the app names slots, not clock times.
+          title: `${doseTimeLabel(time as DoseTime)} ${due.length === 1 ? 'medicine' : 'medicines'}`,
+          body: due.map((m) => (m.dose ? `${m.name}, ${m.dose}` : m.name)).join(' · '),
+          data: { kind: 'medication', time },
+        },
+      });
+    }
+  }
+  return planned;
 }
 
-function bloodTestReminders(
-  tests: BloodTest[],
-  now: Date,
-): Notifications.NotificationRequestInput[] {
-  const requests: Notifications.NotificationRequestInput[] = [];
+function bloodTestReminders(tests: BloodTest[], now: Date): Planned[] {
+  const planned: Planned[] = [];
   for (const test of tests) {
     if (isFinished(test)) continue;
     const [y, m, d] = reminderDate(test).split('-').map(Number);
     const at = new Date(y, m - 1, d, BLOOD_TEST_HOUR, 0);
     if (at <= now) continue; // the reminder day has passed; the app shows it as due or overdue
     const onTheDay = reminderDate(test) === test.dueDate;
-    requests.push({
+    planned.push({
+      at,
       content: {
         title: onTheDay ? 'Blood test today' : 'Blood test coming up',
         body: onTheDay ? test.name : `${test.name} is due soon. Open the app to see the date.`,
         data: { kind: 'bloodTest', id: test.id },
       },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, ...channel() },
     });
   }
-  return requests;
+  return planned;
 }
 
-const checkInReminder = (): Notifications.NotificationRequestInput => ({
-  content: {
-    title: 'Daily check-in',
-    body: 'How are you today? It takes about a minute.',
-    data: { kind: 'checkIn' },
-  },
-  trigger: {
-    type: Notifications.SchedulableTriggerInputTypes.DAILY,
-    ...CHECK_IN_TIME,
-    ...channel(),
-  },
-});
+function checkInReminders(checkedInToday: boolean, now: Date, daysAhead: number): Planned[] {
+  const planned: Planned[] = [];
+  for (let day = 0; day < daysAhead; day++) {
+    if (day === 0 && checkedInToday) continue;
+    const at = dayAt(now, day, CHECK_IN_TIME.hour, CHECK_IN_TIME.minute);
+    if (at <= now) continue;
+    planned.push({
+      at,
+      content: {
+        title: 'Daily check-in',
+        body: 'How are you today? It takes about a minute.',
+        data: { kind: 'checkIn' },
+      },
+    });
+  }
+  return planned;
+}
+
+/** The test screens ask for the tests once a week; this is the nudge for it. */
+function testReminders(sessions: TestSession[], now: Date): Planned[] {
+  const done = sessions.filter(countsForTrend).map((s) => new Date(s.startedAt).getTime());
+  const planned: Planned[] = [];
+  for (let day = 0; day < TEST_REMINDER_WEEKS * 7; day++) {
+    const at = dayAt(now, day, TEST_REMINDER.hour, TEST_REMINDER.minute);
+    if (at.getDay() !== TEST_REMINDER.weekday || at <= now) continue;
+    // A test done in the last few days is this week's test already.
+    const quietFrom = at.getTime() - TEST_REMINDER_QUIET_DAYS * 86400000;
+    if (done.some((t) => t >= quietFrom)) continue;
+    planned.push({
+      at,
+      content: {
+        title: 'Weekly tests',
+        body: 'Time for this week\u2019s tests. They show how your hands, thinking and walking change over time.',
+        data: { kind: 'tests' },
+      },
+    });
+  }
+  return planned;
+}
+
+// ---------- Tapping a reminder ----------
+
+/** Where a tapped reminder leads. `tab` screens are switched to; the others open on top. */
+function reminderTarget(data: unknown): { href: Href; tab?: boolean } | null {
+  const kind = (data as { kind?: unknown } | null | undefined)?.kind;
+  switch (kind) {
+    case 'checkIn':
+      return { href: '/check-in' };
+    case 'medication':
+      return { href: '/home', tab: true }; // Today's medicines are logged on Home
+    case 'bloodTest':
+      return { href: '/blood-tests' };
+    case 'tests':
+      return { href: '/tests', tab: true };
+    default:
+      return null; // e.g. the test reminder: just opens the app
+  }
+}
+
+/** Taps already acted on, so a tap is never handled twice (e.g. after logging out and in). */
+const handledTaps = new Set<string>();
+
+function openReminder(response: Notifications.NotificationResponse): void {
+  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  const { identifier, content } = response.notification.request;
+  const id = `${identifier}|${response.notification.date}`;
+  if (handledTaps.has(id)) return;
+  handledTaps.add(id);
+  const target = reminderTarget(content.data);
+  if (!target) return;
+  if (target.tab) router.navigate(target.href);
+  else router.push(target.href);
+}
+
+/**
+ * Opens the right screen when a reminder is tapped, whether the app was closed, in the
+ * background or open. Only while signed in: a tap that arrives earlier waits for the login.
+ * Used once, in app/_layout.tsx.
+ */
+export function useReminderTaps(status: 'loading' | 'signedIn' | 'signedOut'): void {
+  useEffect(() => {
+    if (!supported || status !== 'signedIn') return;
+    let active = true;
+    // The tap that started the app.
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (active && response) openReminder(response);
+      })
+      .catch((e) => console.warn('Could not read the reminder that opened the app', e));
+    // Taps while the app is running.
+    const subscription = Notifications.addNotificationResponseReceivedListener(openReminder);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [status]);
+}
 
 // Runs one reschedule at a time, so two quick changes can't interleave cancel and schedule.
 let queue: Promise<void> = Promise.resolve();
@@ -177,12 +319,41 @@ export function syncReminders(): Promise<void> {
     if (!consents.notifications) return;
     if (!isAllowed(await Notifications.getPermissionsAsync())) return;
     await ensureChannel();
-    const requests: Notifications.NotificationRequestInput[] = [checkInReminder()];
-    if (consents.medication) {
-      const [medications, tests] = await Promise.all([listMedications(), listBloodTests()]);
-      requests.push(...medicationReminders(medications), ...bloodTestReminders(tests, new Date()));
+
+    const now = new Date();
+    const today = todayKey(now);
+    const [checkIn, medications, tests, loggedDoses, sessions] = await Promise.all([
+      getCheckIn(today),
+      consents.medication ? listMedications() : [],
+      consents.medication ? listBloodTests() : [],
+      consents.medication ? getDoseLogs(today) : [],
+      consents.functionTests ? listTestSessions() : [],
+    ]);
+
+    // Fixed ones first, so the rest knows how many days it can look ahead.
+    const weekly = consents.functionTests ? testReminders(sessions, now) : [];
+    const bloodTests = bloodTestReminders(tests, now);
+    const doseTimes = new Set(medications.flatMap((m) => m.times));
+    const perDay = 1 + doseTimes.size;
+    const room = MAX_SCHEDULED - weekly.length - bloodTests.length;
+    const daysAhead = Math.max(MIN_DAYS_AHEAD, Math.min(MAX_DAYS_AHEAD, Math.floor(room / perDay)));
+
+    const loggedToday = new Set(loggedDoses.map((l) => `${l.medicationId}|${l.time}`));
+    const planned = [
+      ...checkInReminders(checkIn !== null, now, daysAhead),
+      ...medicationReminders(medications, loggedToday, now, daysAhead),
+      ...bloodTests,
+      ...weekly,
+    ]
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .slice(0, MAX_SCHEDULED); // the phone keeps only the soonest ones anyway
+
+    for (const { at, content } of planned) {
+      await Notifications.scheduleNotificationAsync({
+        content,
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, ...channel() },
+      });
     }
-    for (const request of requests) await Notifications.scheduleNotificationAsync(request);
   });
 }
 
@@ -204,7 +375,8 @@ export function scheduleTestReminder(): Promise<void> {
 
 /**
  * Keeps reminders in step with the login state. Used once, in app/_layout.tsx.
- * Signed in: schedule now and again after every change to medicines, blood tests or consents.
+ * Signed in: schedule now, after every change to the data they depend on, and whenever the app
+ * comes back to the front (a new day may have started, and the look-ahead window moves on).
  * Signed out (logout, deleted account): cancel everything.
  */
 export function useReminderSync(status: 'loading' | 'signedIn' | 'signedOut'): void {
@@ -215,8 +387,15 @@ export function useReminderSync(status: 'loading' | 'signedIn' | 'signedOut'): v
       return;
     }
     void syncReminders();
-    return onDataChange((change) => {
+    const stopListening = onDataChange((change) => {
       void (change === 'cleared' ? cancelAllReminders() : syncReminders());
     });
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncReminders();
+    });
+    return () => {
+      stopListening();
+      appState.remove();
+    };
   }, [status]);
 }

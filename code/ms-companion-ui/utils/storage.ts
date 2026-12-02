@@ -107,12 +107,25 @@ export function upgradeBloodTest(b: Legacy<BloodTest>): BloodTest {
 // ---------- Change notices ----------
 // Some data drives things outside the screens, such as the phone's reminders (utils/reminders.ts).
 // Storage announces what changed; the reminder code listens. Screens don't need to know about it.
+// 'checkIns', 'doses' and 'testSessions' matter because a reminder is skipped once the thing it
+// asks for has been done.
 
-export type DataChange = 'medications' | 'bloodTests' | 'consents' | 'synced' | 'cleared';
+export type DataChange =
+  | 'medications'
+  | 'bloodTests'
+  | 'consents'
+  | 'checkIns'
+  | 'doses'
+  | 'testSessions'
+  | 'synced'
+  | 'cleared';
 
 const changeListeners = new Set<(change: DataChange) => void>();
 
-/** Calls `listener` after medicines, blood tests or consents are saved, after sync downloads data, and after all data is deleted. */
+/**
+ * Calls `listener` after medicines, blood tests, consents, check-ins, dose logs or test results are
+ * saved, after sync downloads data, and after all data is deleted.
+ */
 export function onDataChange(listener: (change: DataChange) => void): () => void {
   changeListeners.add(listener);
   return () => {
@@ -201,6 +214,7 @@ export async function getCheckIn(date: string): Promise<CheckIn | null> {
 
 export async function saveCheckIn(checkIn: CheckIn): Promise<void> {
   await putRecord('checkIn', checkIn.date, checkIn);
+  announce('checkIns');
 }
 
 export async function listMedications(): Promise<Medication[]> {
@@ -227,6 +241,7 @@ export async function getDoseLogs(date: string): Promise<DoseLog[]> {
 
 export async function logDose(log: DoseLog): Promise<void> {
   await putRecord('doseLog', doseKey(log.medicationId, log.date, log.time), log);
+  announce('doses');
 }
 
 export async function clearDoseLog(
@@ -235,6 +250,7 @@ export async function clearDoseLog(
   time: string,
 ): Promise<void> {
   await removeRecord('doseLog', doseKey(medicationId, date, time));
+  announce('doses');
 }
 
 export async function listSideEffects(): Promise<SideEffect[]> {
@@ -324,6 +340,7 @@ export async function deleteBloodTest(id: string): Promise<void> {
 
 export async function saveTestSession(session: TestSession): Promise<void> {
   await putRecord('testSession', session.id, session, session.id);
+  announce('testSessions');
 }
 
 export async function listTestSessions(testType?: TestType): Promise<TestSession[]> {
