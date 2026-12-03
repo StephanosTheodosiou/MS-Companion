@@ -60,7 +60,7 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             return SyncRecordResult<MedicationScheduleSyncDto>.Rejected(incoming.Id, problem);
         }
 
-        if (!await OwnsMedicationAsync(patientId, incoming.MedicationId, ct))
+        if (!await MedicationAllowsAsync<MedicationSchedule>(patientId, incoming.MedicationId, incoming, s => s.MedicationId, ct))
         {
             return SyncRecordResult<MedicationScheduleSyncDto>.Rejected(incoming.Id, SyncReasons.UnknownMedication);
         }
@@ -91,7 +91,7 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             return SyncRecordResult<MedicationIntakeSyncDto>.Rejected(incoming.Id, problem);
         }
 
-        if (!await OwnsMedicationAsync(patientId, incoming.MedicationId, ct))
+        if (!await MedicationAllowsAsync<MedicationIntake>(patientId, incoming.MedicationId, incoming, i => i.MedicationId, ct))
         {
             return SyncRecordResult<MedicationIntakeSyncDto>.Rejected(incoming.Id, SyncReasons.UnknownMedication);
         }
@@ -257,7 +257,8 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             return SyncRecordResult<SideEffectSyncDto>.Rejected(incoming.Id, problem);
         }
 
-        if (incoming.MedicationId is { } medicationId && !await OwnsMedicationAsync(patientId, medicationId, ct))
+        if (incoming.MedicationId is { } medicationId
+            && !await OwnsMedicationAsync(patientId, medicationId, ct))
         {
             return SyncRecordResult<SideEffectSyncDto>.Rejected(incoming.Id, SyncReasons.UnknownMedication);
         }
@@ -291,7 +292,8 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             return SyncRecordResult<BloodTestSyncDto>.Rejected(incoming.Id, problem);
         }
 
-        if (incoming.MedicationId is { } medicationId && !await OwnsMedicationAsync(patientId, medicationId, ct))
+        if (incoming.MedicationId is { } medicationId
+            && !await MedicationAllowsAsync<BloodTestReminder>(patientId, medicationId, incoming, b => b.MedicationId, ct))
         {
             return SyncRecordResult<BloodTestSyncDto>.Rejected(incoming.Id, SyncReasons.UnknownMedication);
         }
@@ -418,6 +420,29 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
 
     private async Task<bool> OwnsMedicationAsync(Guid patientId, Guid medicationId, CancellationToken ct) =>
         await sync.FindAsync<Medication>(medicationId, ct) is { } medication && medication.PatientId == patientId;
+
+    private async Task<bool> MedicationAllowsAsync<T>(
+        Guid patientId,
+        Guid medicationId,
+        ISyncItem incoming,
+        Func<T, Guid?> linkOf,
+        CancellationToken ct)
+        where T : PatientOwnedEntity
+    {
+        if (await sync.FindAsync<Medication>(medicationId, ct) is not { } medication || medication.PatientId != patientId)
+        {
+            return false;
+        }
+
+        if (medication.DeletedAt is null || incoming.DeletedAt is not null)
+        {
+            return true;
+        }
+
+        return await sync.FindAsync<T>(incoming.Id, ct) is { DeletedAt: null } existing
+               && existing.PatientId == patientId
+               && linkOf(existing) == medicationId;
+    }
 
     private static void ApplyIntake(MedicationIntake target, MedicationIntakeSyncDto source)
     {

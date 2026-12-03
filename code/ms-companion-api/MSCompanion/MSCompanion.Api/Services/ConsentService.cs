@@ -9,7 +9,6 @@ namespace MSCompanion.Api.Services;
 public sealed class ConsentService(
     IPatientRepository patients,
     IConsentRepository consents,
-    IMedicationRepository medications,
     TimeProvider clock) : IConsentService
 {
     public async Task<IReadOnlyList<ConsentStateDto>?> GetCurrentAsync(Guid userId, CancellationToken ct = default)
@@ -69,9 +68,13 @@ public sealed class ConsentService(
             return ToStates(current);
         }
 
-        if (newRecords.Any(r => r.DataType == ConsentDataType.Medication && !r.Granted))
+        var withdrawn = newRecords
+            .Where(r => !r.Granted && current.TryGetValue(r.DataType, out var existing) && existing.Granted)
+            .Select(r => r.DataType)
+            .ToList();
+        if (withdrawn.Count > 0)
         {
-            await medications.MarkAllDeletedAsync(patientId, now, ct);
+            await consents.MarkCoveredDataDeletedAsync(patientId, withdrawn, now, ct);
         }
 
         // Saves the consent records and the deletions above in one transaction.

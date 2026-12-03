@@ -28,4 +28,5 @@ public class Medication : PatientOwnedEntity
     public ICollection<MedicationIntake> Intakes { get; set; } = [];
     public ICollection<SideEffect> SideEffects { get; set; } = [];
     public ICollection<BloodTestReminder> BloodTestReminders { get; set; } = [];
+    public ICollection<MedicationStatusChange> StatusChanges { get; set; } = [];
 }

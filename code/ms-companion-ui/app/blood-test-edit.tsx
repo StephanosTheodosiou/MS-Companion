@@ -57,6 +57,7 @@ export default function BloodTestEditScreen() {
     setNameError(missingName ? 'Enter the name of the blood test.' : null);
     setDateError(dueDate ? null : 'Choose the date it is due.');
     if (missingName || !dueDate) return;
+    const becameOneOff = existing?.repeat !== 'none' && repeat === 'none';
     setSaving(true);
     try {
       await saveBloodTest({
@@ -65,7 +66,7 @@ export default function BloodTestEditScreen() {
         dueDate,
         repeat,
         remindDaysBefore: remind,
-        lastDoneOn: existing?.lastDoneOn ?? null,
+        lastDoneOn: becameOneOff ? null : existing?.lastDoneOn ?? null,
       });
       router.back();
     } catch (e) {

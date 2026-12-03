@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<VisitQuestion> VisitQuestions => Set<VisitQuestion>();
     public DbSet<VisitReport> VisitReports => Set<VisitReport>();
     public DbSet<SyncPurgeMark> SyncPurgeMarks => Set<SyncPurgeMark>();
+    public DbSet<MedicationStatusChange> MedicationStatusChanges => Set<MedicationStatusChange>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -113,5 +114,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 if (entry.Entity.UpdatedAt == default) entry.Entity.UpdatedAt = entry.Entity.CreatedAt;
             }
         }
+
+        var statusChanges = ChangeTracker.Entries<Medication>()
+            .Where(e => e.State == EntityState.Added
+                        || (e.State == EntityState.Modified && e.Property(m => m.Status).IsModified))
+            .Select(e => new MedicationStatusChange
+            {
+                Id = Guid.CreateVersion7(),
+                MedicationId = e.Entity.Id,
+                Status = e.Entity.Status,
+                ChangedAt = e.Entity.UpdatedAt,
+            })
+            .ToList();
+        MedicationStatusChanges.AddRange(statusChanges);
     }
 }

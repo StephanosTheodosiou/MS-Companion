@@ -51,33 +51,4 @@ public class MedicationRepository(AppDbContext context) : IMedicationRepository
             return false;
         }
     }
-
-    public async Task MarkAllDeletedAsync(Guid patientId, DateTimeOffset now, CancellationToken ct = default)
-    {
-        var medications = await context.Medications
-            .Include(m => m.Schedules)
-            .Include(m => m.Intakes)
-            .Where(m => m.PatientId == patientId)
-            .ToListAsync(ct);
-
-        var sideEffects = await context.SideEffects
-            .Where(s => s.PatientId == patientId && s.MedicationId != null)
-            .ToListAsync(ct);
-
-        var bloodTests = await context.BloodTestReminders
-            .Where(b => b.PatientId == patientId && b.MedicationId != null)
-            .ToListAsync(ct);
-
-        IEnumerable<PatientOwnedEntity> rows = medications
-            .Concat<PatientOwnedEntity>(medications.SelectMany(m => m.Schedules))
-            .Concat(medications.SelectMany(m => m.Intakes))
-            .Concat(sideEffects)
-            .Concat(bloodTests);
-
-        foreach (var row in rows)
-        {
-            row.DeletedAt = now;
-            row.UpdatedAt = now;
-        }
-    }
 }

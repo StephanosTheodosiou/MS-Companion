@@ -15,4 +15,10 @@ public interface IConsentRepository
 
     /// <summary>Inserts new decisions. Consent records are append-only: existing rows are never changed.</summary>
     Task AddRangeAsync(IEnumerable<ConsentRecord> records, CancellationToken ct = default);
+
+    Task MarkCoveredDataDeletedAsync(
+        Guid patientId,
+        IReadOnlyCollection<ConsentDataType> withdrawn,
+        DateTimeOffset now,
+        CancellationToken ct = default);
 }

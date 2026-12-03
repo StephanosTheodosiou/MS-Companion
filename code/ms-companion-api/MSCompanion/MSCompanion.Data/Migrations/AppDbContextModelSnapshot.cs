@@ -514,6 +514,35 @@ namespace MSCompanion.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MSCompanion.Data.Models.MedicationStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("MedicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("medication_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_medication_status_change");
+
+                    b.HasIndex("MedicationId", "ChangedAt")
+                        .HasDatabaseName("ix_medication_status_change_medication_id_changed_at");
+
+                    b.ToTable("medication_status_change", (string)null);
+                });
+
             modelBuilder.Entity("MSCompanion.Data.Models.Patient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1422,6 +1451,18 @@ namespace MSCompanion.Data.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("MSCompanion.Data.Models.MedicationStatusChange", b =>
+                {
+                    b.HasOne("MSCompanion.Data.Models.Medication", "Medication")
+                        .WithMany("StatusChanges")
+                        .HasForeignKey("MedicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_medication_status_change_medication_medication_id");
+
+                    b.Navigation("Medication");
+                });
+
             modelBuilder.Entity("MSCompanion.Data.Models.Patient", b =>
                 {
                     b.HasOne("MSCompanion.Data.Models.User", "User")
@@ -1598,6 +1639,8 @@ namespace MSCompanion.Data.Migrations
                     b.Navigation("Schedules");
 
                     b.Navigation("SideEffects");
+
+                    b.Navigation("StatusChanges");
                 });
 
             modelBuilder.Entity("MSCompanion.Data.Models.MedicationSchedule", b =>

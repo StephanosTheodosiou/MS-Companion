@@ -20,7 +20,7 @@ public interface IBloodTestService
         SaveBloodTestRequest request,
         CancellationToken ct = default);
 
-    Task<ServiceResult<CompleteBloodTestResponse>> CompleteAsync(
+    Task<ServiceResult<BloodTestDto>> CompleteAsync(
         Guid userId,
         Guid reminderId,
         CompleteBloodTestRequest request,
