@@ -1,14 +1,14 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 
-import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { TextSizeProvider } from '@/context/text-size-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useReminderSync } from '@/utils/reminders';
+import { useColors } from '@/hooks/use-colors';
+import { useReminderSync, useReminderTaps } from '@/utils/reminders';
 import { startSync, stopSync, syncNow } from '@/utils/sync';
 
 void SplashScreen.preventAutoHideAsync();
@@ -25,10 +25,28 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const colors = useColors();
   const { status } = useAuth();
+  // The navigation container's own colours (screen background, borders, transitions) come from the design tokens.
+  const navigationTheme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.page,
+        card: colors.surface,
+        text: colors.ink,
+        border: colors.separator,
+        notification: colors.destructive,
+      },
+    };
+  }, [scheme, colors]);
   const isSignedIn = status === 'signedIn';
   // N5: reminders follow the login state and the user's data (see utils/reminders.ts).
   useReminderSync(status);
+  useReminderTaps(status);
 
   useEffect(() => {
     if (status !== 'loading') {
@@ -49,7 +67,7 @@ function RootNavigator() {
   }, [isSignedIn]);
 
   return (
-    <ThemeProvider value={NavigationThemes[scheme]}>
+    <ThemeProvider value={navigationTheme}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={isSignedIn}>
           <Stack.Screen name="(tabs)" />
@@ -83,30 +101,3 @@ function RootNavigator() {
     </ThemeProvider>
   );
 }
-
-const NavigationThemes = {
-  light: {
-    ...DefaultTheme,
-    colors: {
-      ...DefaultTheme.colors,
-      primary: Colors.light.primary,
-      background: Colors.light.background,
-      card: Colors.light.surface,
-      text: Colors.light.text,
-      border: Colors.light.border,
-      notification: Colors.light.danger,
-    },
-  },
-  dark: {
-    ...DarkTheme,
-    colors: {
-      ...DarkTheme.colors,
-      primary: Colors.dark.primary,
-      background: Colors.dark.background,
-      card: Colors.dark.surface,
-      text: Colors.dark.text,
-      border: Colors.dark.border,
-      notification: Colors.dark.danger,
-    },
-  },
-};

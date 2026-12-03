@@ -37,7 +37,7 @@ export type ColorPalette = { [K in keyof typeof lightColors]: string };
 
 /**
  * Dark mode, used when the phone is set to dark (app.json: userInterfaceStyle "automatic").
- * Matches the dark theme in constants/theme.ts, so the login screens and these screens look alike.
+ * The same palette is used on every screen, including Log in, so dark mode looks alike everywhere.
  */
 export const darkColors: ColorPalette = {
   page: '#0B141B',

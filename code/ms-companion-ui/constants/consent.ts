@@ -20,7 +20,7 @@ export const OPTIONAL_CONSENTS: {
   {
     key: 'notifications',
     label: 'Reminders',
-    description: 'Phone reminders for your medicines, blood tests and the daily check-in.',
+    description: 'Phone reminders for your medicines, blood tests, the daily check-in and the weekly tests.',
     icon: 'bell',
   },
   {

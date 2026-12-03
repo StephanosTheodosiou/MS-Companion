@@ -15,7 +15,7 @@ import { AuthLimits, validateEmail, validateName, validateNewPassword } from '@/
 
 type Field = 'firstName' | 'lastName' | 'email' | 'password' | 'confirm';
 
-// E1, step 2 of 4: create an account, in the Figma design (the login screen keeps the earlier style).
+// E1, step 2 of 4: create an account, in the Figma design.
 // The fields match the API's RegisterRequest; signing up goes through useAuth().signUp.
 export default function RegisterScreen() {
   const router = useRouter();

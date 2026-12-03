@@ -1,90 +1,109 @@
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { StyleSheet, View, type TextInputInstance } from 'react-native';
+import React, { useRef, useState } from 'react';
+import type { TextInputInstance } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import { AppLogo } from '@/components/brand/app-logo';
-import { FormScreen } from '@/components/layout/form-screen';
-import { ThemedText } from '@/components/themed-text';
-import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
-import { PasswordField } from '@/components/ui/password-field';
-import { TextField } from '@/components/ui/text-field';
-import { Spacing } from '@/constants/theme';
+import { AppTile } from '@/components/brand/app-tile';
+import { Screen } from '@/components/layout/screen';
+import { Section } from '@/components/layout/section';
+import { Button } from '@/components/ui/app-button';
+import { PasswordField } from '@/components/ui/app-password-field';
+import { TextField } from '@/components/ui/app-text-field';
+import { ErrorNote } from '@/components/ui/notice';
 import { useAuth } from '@/context/auth-context';
-import { useForm } from '@/hooks/use-form';
 import { ApiError } from '@/utils/apiClient';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { validateEmail, validateLoginPassword } from '@/utils/validation';
 
+type Field = 'email' | 'password';
+
+// The same validation as before: an email address that looks right, and a password that is not empty.
+const validators = { email: validateEmail, password: validateLoginPassword };
+
 export default function LoginScreen() {
+  const router = useRouter();
   const { signIn } = useAuth();
   const passwordRef = useRef<TextInputInstance>(null);
 
-  const form = useForm(
-    { email: '', password: '' },
-    { email: validateEmail, password: validateLoginPassword },
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string>();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<Partial<Record<Field, string | null>>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  async function handleSubmit() {
-    if (submitting) return;
-    setFormError(undefined);
-    if (!form.validateAll()) return;
+  const values: Record<Field, string> = { email, password };
 
-    setSubmitting(true);
+  const clear = (field: Field) => setErrors((e) => (e[field] ? { ...e, [field]: null } : e));
+
+  // Checks a field when the person leaves it, but not an empty one they have only passed through.
+  const checkOnBlur = (field: Field) => {
+    if (!values[field]) return;
+    setErrors((e) => ({ ...e, [field]: validators[field](values[field]) ?? null }));
+  };
+
+  async function onLogin() {
+    if (busy) return;
+    setFailure(null);
+    const next: Record<Field, string | null> = {
+      email: validators.email(email) ?? null,
+      password: validators.password(password) ?? null,
+    };
+    setErrors(next);
+    if (next.email || next.password) return;
+
+    setBusy(true);
     try {
-      await signIn({ email: form.values.email.trim(), password: form.values.password });
+      await signIn({ email: email.trim(), password });
       // No navigation here: the auth guard in app/_layout.tsx switches to the signed-in screens.
     } catch (error) {
-      setSubmitting(false);
+      setBusy(false);
       if (error instanceof ApiError && error.status === 401) {
-        setFormError('The email or password is incorrect.');
-      } else if (!(error instanceof ApiError && form.setFieldErrors(error.fieldErrors))) {
-        setFormError(getErrorMessage(error));
+        setFailure('The email or password is incorrect.');
+        return;
       }
+      // Show the server's message under the matching field when it names one.
+      if (error instanceof ApiError) {
+        const fromServer: Partial<Record<Field, string>> = {};
+        if (error.fieldErrors.email) fromServer.email = error.fieldErrors.email;
+        if (error.fieldErrors.password) fromServer.password = error.fieldErrors.password;
+        if (Object.keys(fromServer).length > 0) {
+          setErrors(fromServer);
+          return;
+        }
+      }
+      setFailure(getErrorMessage(error));
     }
   }
 
   return (
-    <FormScreen
+    <Screen
+      header={<AppTile />}
+      title="Welcome back"
+      subtitle="Log in to record how you feel and get ready for your next MS appointment."
       footer={
-        <View style={styles.switchRow}>
-          <ThemedText type="callout" themeColor="textSecondary">
-            New to MS Companion?
-          </ThemedText>
+        <>
+          <Button label={busy ? 'Logging in…' : 'Log in'} onPress={onLogin} disabled={busy} />
           <Button
-            variant="ghost"
-            title="Create an account"
+            label="New to MS Companion? Create an account"
+            variant="plain"
             onPress={() => router.push('/register')}
-            disabled={submitting}
+            disabled={busy}
           />
-        </View>
+        </>
       }>
-      <View style={styles.header}>
-        <AppLogo />
-        <View style={styles.headings}>
-          <ThemedText type="display" accessibilityRole="header">
-            Welcome back
-          </ThemedText>
-          <ThemedText themeColor="textSecondary">
-            Log in to record how you feel and get ready for your next MS appointment.
-          </ThemedText>
-        </View>
-      </View>
-
-      {formError ? <Callout tone="danger" message={formError} /> : null}
-
-      <View style={styles.fields}>
+      {failure ? <ErrorNote>{failure}</ErrorNote> : null}
+      <Section variant="plain">
         <TextField
           label="Email"
-          leadingIcon="mail"
+          icon="mail"
           placeholder="name@example.com"
-          value={form.values.email}
-          onChangeText={(value) => form.setValue('email', value)}
-          onBlur={() => form.handleBlur('email')}
-          error={form.errors.email}
-          editable={!submitting}
+          value={email}
+          onChangeText={(t) => {
+            setEmail(t);
+            clear('email');
+          }}
+          onBlur={() => checkOnBlur('email')}
+          error={errors.email}
+          editable={!busy}
           inputMode="email"
           keyboardType="email-address"
           autoCapitalize="none"
@@ -97,40 +116,21 @@ export default function LoginScreen() {
         />
         <PasswordField
           ref={passwordRef}
+          kind="current"
           label="Password"
           placeholder="Your password"
-          value={form.values.password}
-          onChangeText={(value) => form.setValue('password', value)}
-          onBlur={() => form.handleBlur('password')}
-          error={form.errors.password}
-          editable={!submitting}
-          autoComplete="current-password"
-          textContentType="password"
+          value={password}
+          onChangeText={(t) => {
+            setPassword(t);
+            clear('password');
+          }}
+          onBlur={() => checkOnBlur('password')}
+          error={errors.password}
+          editable={!busy}
           returnKeyType="go"
-          onSubmitEditing={handleSubmit}
+          onSubmitEditing={onLogin}
         />
-      </View>
-
-      <Button title="Log in" loading={submitting} onPress={handleSubmit} />
-    </FormScreen>
+      </Section>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  header: {
-    gap: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  headings: {
-    gap: Spacing.two,
-  },
-  fields: {
-    gap: Spacing.three,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
