@@ -258,7 +258,7 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
         }
 
         if (incoming.MedicationId is { } medicationId
-            && !await MedicationAllowsAsync<SideEffect>(patientId, medicationId, incoming, e => e.MedicationId, ct))
+            && !await OwnsMedicationAsync(patientId, medicationId, ct))
         {
             return SyncRecordResult<SideEffectSyncDto>.Rejected(incoming.Id, SyncReasons.UnknownMedication);
         }
@@ -417,6 +417,9 @@ public sealed class HealthDataSync(ISyncRepository sync, TimeProvider clock, ILo
             return SyncRecordResult<TDto>.Rejected(incoming.Id, SyncReasons.Invalid);
         }
     }
+
+    private async Task<bool> OwnsMedicationAsync(Guid patientId, Guid medicationId, CancellationToken ct) =>
+        await sync.FindAsync<Medication>(medicationId, ct) is { } medication && medication.PatientId == patientId;
 
     private async Task<bool> MedicationAllowsAsync<T>(
         Guid patientId,

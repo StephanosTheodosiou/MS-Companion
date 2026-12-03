@@ -68,7 +68,10 @@ public sealed class ConsentService(
             return ToStates(current);
         }
 
-        var withdrawn = newRecords.Where(r => !r.Granted).Select(r => r.DataType).ToList();
+        var withdrawn = newRecords
+            .Where(r => !r.Granted && current.TryGetValue(r.DataType, out var existing) && existing.Granted)
+            .Select(r => r.DataType)
+            .ToList();
         if (withdrawn.Count > 0)
         {
             await consents.MarkCoveredDataDeletedAsync(patientId, withdrawn, now, ct);

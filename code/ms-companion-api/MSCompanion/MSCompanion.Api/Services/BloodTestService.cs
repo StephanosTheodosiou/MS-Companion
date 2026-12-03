@@ -79,6 +79,11 @@ public sealed class BloodTestService(
             return ServiceError.NotFound;
         }
 
+        if (reminder.RepeatEveryWeeks is not null && request.RepeatEveryWeeks is null)
+        {
+            reminder.CompletedOn = null;
+        }
+
         Apply(reminder, request, medication);
         reminder.UpdatedAt = clock.GetUtcNow();
         await reminders.SaveChangesAsync(ct);
