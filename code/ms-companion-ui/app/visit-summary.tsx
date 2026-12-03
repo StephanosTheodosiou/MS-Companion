@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
 import { Note } from '@/components/ui/notice';
@@ -8,7 +8,10 @@ import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
 import { TopBar } from '@/components/layout/top-bar';
 import { SYMPTOMS } from '@/constants/check-in';
-import { printSummary, shareSummaryPdf } from '@/utils/exportSummary';
+import { ApiError } from '@/utils/apiClient';
+import { downloadMessage } from '@/utils/download';
+import { downloadSummaryPdf, shareSummaryPdf } from '@/utils/exportSummary';
+import { downloadVisitFhir } from '@/utils/serverExports';
 import {
   getProfile,
   listAllDoseLogs,
@@ -105,19 +108,35 @@ export default function VisitSummaryScreen() {
   const totalDoses = summary.dosesTaken + summary.dosesSkipped;
   const iconFor = (key: string) => SYMPTOMS.find((s) => s.key === key)?.icon ?? 'activity';
 
-  const run = async (action: 'share' | 'print') => {
+  const run = async (action: 'download' | 'share' | 'fhir') => {
+    if (busy) return;
     setBusy(true);
     try {
-      const html = visitSummaryHtml(summary, profile, medications, patientName);
-      if (action === 'share') await shareSummaryPdf(html);
-      else await printSummary(html);
+      if (action === 'share') {
+        await shareSummaryPdf(visitSummaryHtml(summary, profile, medications, patientName));
+        return;
+      }
+      const result =
+        action === 'download'
+          ? await downloadSummaryPdf(visitSummaryHtml(summary, profile, medications, patientName))
+          : await downloadVisitFhir();
+      const message = downloadMessage(result, action === 'download' ? 'The PDF' : 'The FHIR file');
+      if (message && Platform.OS !== 'web') Alert.alert('Saved', message);
     } catch (e) {
       console.warn('Could not export summary', e);
-      // While developing, show the real reason so it can be fixed.
+      const offline = e instanceof ApiError && e.isNetworkError;
       const reason = e instanceof Error ? e.message : String(e);
       Alert.alert(
-        action === 'share' ? 'The PDF could not be shared' : 'The summary could not be printed',
-        __DEV__ ? `Reason: ${reason}` : 'Please try again.',
+        action === 'share'
+          ? 'The PDF could not be shared'
+          : action === 'download'
+            ? 'The PDF could not be saved'
+            : 'The FHIR file could not be downloaded',
+        offline
+          ? "MS Companion couldn't be reached. Check your internet connection and try again."
+          : __DEV__
+            ? `Reason: ${reason}`
+            : 'Please try again.',
       );
     } finally {
       setBusy(false);
@@ -131,8 +150,13 @@ export default function VisitSummaryScreen() {
       subtitle={period}
       footer={
         <>
-          <Button label="Share as PDF" onPress={() => run('share')} disabled={busy} />
-          <Button label="Print" variant="plain" onPress={() => run('print')} disabled={busy} />
+          <Button label="Download PDF" onPress={() => run('download')} disabled={busy} />
+          <Button
+            label="Share as PDF"
+            variant="plain"
+            onPress={() => run('share')}
+            disabled={busy}
+          />
         </>
       }>
       {summary.nextVisit ? (
@@ -277,6 +301,20 @@ export default function VisitSummaryScreen() {
         {summary.openQuestions.map((q) => (
           <Row key={q.id} icon="help-circle" label={q.text} />
         ))}
+      </Section>
+
+      <Section
+        header="For your clinic's computer system"
+        iconInset
+        footer="A standard health-record file (FHIR) that clinic software can import. It is made on the MS Companion server, so it needs internet.">
+        <Row
+          icon="file-text"
+          label="Download FHIR file"
+          description="Since your last visit, or the last 90 days"
+          chevron
+          onPress={() => void run('fhir')}
+          accessibilityHint="Saves a .json file"
+        />
       </Section>
 
       <Note icon="info">

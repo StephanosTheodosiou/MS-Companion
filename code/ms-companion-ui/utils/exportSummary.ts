@@ -1,7 +1,9 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { todayKey } from '@/utils/date';
+import { downloadFile, type DownloadResult } from '@/utils/download';
 
 // E7: makes a PDF of the visit summary on the phone (works offline, no backend needed)
 // and opens the phone's share sheet, so the patient can email it, save it or send it.
@@ -20,15 +22,22 @@ export function looksLikePdf(base64: string): boolean {
  * temporary file, and receiving apps getting a broken file. Uses the long-standing
  * expo-file-system "legacy" functions, which work reliably in Expo Go.
  */
-async function writeSummaryPdf(html: string): Promise<string> {
+export const summaryFileName = () => `MS-Companion-visit-summary-${todayKey()}.pdf`;
+
+async function createSummaryPdf(html: string): Promise<string> {
   const { base64 } = await Print.printToFileAsync({ html, base64: true });
   if (!base64 || !looksLikePdf(base64)) {
     throw new Error('The PDF could not be created.');
   }
+  return base64;
+}
+
+async function writeSummaryPdf(html: string): Promise<string> {
+  const base64 = await createSummaryPdf(html);
   if (!FileSystem.cacheDirectory) {
     throw new Error('The phone has no folder the app can save files in.');
   }
-  const uri = `${FileSystem.cacheDirectory}MS-Companion-visit-summary-${todayKey()}.pdf`;
+  const uri = `${FileSystem.cacheDirectory}${summaryFileName()}`;
   await FileSystem.deleteAsync(uri, { idempotent: true });
   await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
   const info = await FileSystem.getInfoAsync(uri);
@@ -53,7 +62,22 @@ export async function shareSummaryPdf(html: string): Promise<ExportResult> {
   return 'print-dialog';
 }
 
-/** Opens the phone's print dialog with the same page. */
-export async function printSummary(html: string): Promise<void> {
-  await Print.printAsync({ html });
+function printInBrowser(html: string): DownloadResult {
+  const page = window.open('', '_blank');
+  if (!page) throw new Error('The browser blocked the new window.');
+  page.document.write(html);
+  page.document.close();
+  page.focus();
+  page.print();
+  return { kind: 'downloaded' };
+}
+
+export async function downloadSummaryPdf(html: string): Promise<DownloadResult> {
+  if (Platform.OS === 'web') return printInBrowser(html);
+  return downloadFile({
+    name: summaryFileName(),
+    mimeType: 'application/pdf',
+    content: await createSummaryPdf(html),
+    encoding: 'base64',
+  });
 }

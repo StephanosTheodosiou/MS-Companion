@@ -50,11 +50,12 @@ type RequestOptions = Omit<RequestInit, 'body' | 'headers'> & {
   headers?: Record<string, string>;
   /** Attach the stored JWT as a Bearer token. Defaults to true. */
   auth?: boolean;
+  responseType?: 'json' | 'text';
 };
 
 export async function apiRequest<T>(
   path: string,
-  { body, headers, auth = true, signal, ...init }: RequestOptions = {},
+  { body, headers, auth = true, signal, responseType = 'json', ...init }: RequestOptions = {},
 ): Promise<T> {
   const token = auth ? await getToken() : null;
 
@@ -102,7 +103,7 @@ export async function apiRequest<T>(
   if (response.status === 204) {
     return undefined as T;
   }
-  return (await response.json()) as T;
+  return (responseType === 'text' ? await response.text() : await response.json()) as T;
 }
 
 async function readProblem(response: Response): Promise<ProblemDetails | undefined> {
@@ -117,6 +118,8 @@ async function readProblem(response: Response): Promise<ProblemDetails | undefin
 export const api = {
   get: <T>(path: string, options?: RequestOptions) =>
     apiRequest<T>(path, { ...options, method: 'GET' }),
+  getText: (path: string, options?: RequestOptions) =>
+    apiRequest<string>(path, { ...options, method: 'GET', responseType: 'text' }),
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     apiRequest<T>(path, { ...options, method: 'POST', body }),
   put: <T>(path: string, body?: unknown, options?: RequestOptions) =>

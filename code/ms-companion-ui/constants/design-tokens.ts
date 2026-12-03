@@ -72,6 +72,10 @@ export const space = {
   xxl: 28,
 };
 
+export const layout = {
+  maxContentWidth: 640,
+} as const;
+
 export const radius = {
   control: 16,
   card: 22,

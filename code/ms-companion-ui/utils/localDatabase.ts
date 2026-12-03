@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { Platform } from 'react-native';
 
 import { newId } from '@/utils/id';
 
@@ -120,8 +121,21 @@ async function migrate(db: SQLite.SQLiteDatabase, schema: string): Promise<void>
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
+const inMemoryDatabases = new Set<string>();
+
+async function openOrFallBack(name: string): Promise<SQLite.SQLiteDatabase> {
+  try {
+    return await SQLite.openDatabaseAsync(name);
+  } catch (e) {
+    if (Platform.OS !== 'web') throw e;
+    console.warn(`Browser storage could not open ${name}; keeping it in memory for this visit`, e);
+    inMemoryDatabases.add(name);
+    return SQLite.openDatabaseAsync(':memory:', { useNewConnection: true });
+  }
+}
+
 async function openAndMigrate(name: string, schema: string): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync(name);
+  const db = await openOrFallBack(name);
   await migrate(db, schema);
   return db;
 }
@@ -157,7 +171,9 @@ export async function deleteUserDatabase(): Promise<void> {
   userDatabase = null;
   if (!open) return;
   await closeQuietly(open.ready);
-  await SQLite.deleteDatabaseAsync(userDatabaseName(open.userId));
+  const name = userDatabaseName(open.userId);
+  if (inMemoryDatabases.delete(name)) return;
+  await SQLite.deleteDatabaseAsync(name);
 }
 
 export function isUserDatabaseOpen(): boolean {

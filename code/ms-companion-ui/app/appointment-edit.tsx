@@ -16,6 +16,7 @@ import { useColors } from '@/hooks/use-colors';
 import { AppointmentType } from '@/types/health';
 import { deleteAppointment, getAppointment, saveAppointment } from '@/utils/storage';
 import { todayKey } from '@/utils/date';
+import { nowStamp } from '@/utils/appointment';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
 
@@ -36,8 +37,7 @@ function dateToTime(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-// E7: record an appointment the clinic has booked. Past visits can be added too,
-// because the visit summary covers everything since the last visit.
+// E7: record an appointment the clinic has booked, for today or later.
 export default function AppointmentEditScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -55,6 +55,7 @@ export default function AppointmentEditScreen() {
   const [timeError, setTimeError] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
   const [typeError, setTypeError] = useState<string | null>(null);
+  const [original, setOriginal] = useState<{ date: string; time: string } | null>(null);
 
   useEffect(() => {
     if (!editingId) return;
@@ -63,6 +64,7 @@ export default function AppointmentEditScreen() {
         if (!a) return;
         setDate(a.date);
         setTime(a.time);
+        setOriginal({ date: a.date, time: a.time });
         setEndTime(a.endTime);
         setType(a.type);
         setWithWhom(a.withWhom);
@@ -76,9 +78,20 @@ export default function AppointmentEditScreen() {
     guard(async () => {
       // The API needs the type and an end time after the start (N3). Times are "HH:MM", so they compare as text.
       const endAfterStart = !time || !endTime || endTime > time;
+      const today = todayKey();
+      const unchangedPast = original !== null && date === original.date && time === original.time;
+      const pastDate = date !== null && date < today && date !== original?.date;
+      const pastTime =
+        date !== null && time !== null && !unchangedPast && `${date} ${time}` <= nowStamp();
       setTypeError(type ? null : 'Choose what the appointment is for.');
-      setDateError(date ? null : 'Choose a date.');
-      setTimeError(time ? null : 'Choose a start time.');
+      setDateError(!date ? 'Choose a date.' : pastDate ? 'Choose today or a later date.' : null);
+      setTimeError(
+        !time
+          ? 'Choose a start time.'
+          : pastTime && !pastDate
+            ? 'This time has already passed. Choose a later time.'
+            : null,
+      );
       setEndError(
         !endTime
           ? 'Choose an end time.'
@@ -86,7 +99,7 @@ export default function AppointmentEditScreen() {
             ? null
             : 'The end time must be after the start time.',
       );
-      if (!type || !date || !time || !endTime || !endAfterStart) return;
+      if (!type || !date || !time || !endTime || !endAfterStart || pastDate || pastTime) return;
       try {
         await saveAppointment({
           id: editingId ?? newId(),
@@ -137,7 +150,7 @@ export default function AppointmentEditScreen() {
     <Screen
       topBar={<TopBar onBack={() => router.back()} />}
       title={editingId ? 'Edit appointment' : 'Add an appointment'}
-      subtitle="Add appointments your MS clinic has booked for you, or past visits."
+      subtitle="Add the appointments your MS clinic has booked for you."
       footer={<Button label="Save" onPress={onSave} disabled={saving} />}>
       <ChoiceCards
         header="What is it for?"
@@ -160,6 +173,9 @@ export default function AppointmentEditScreen() {
           mode="date"
           value={date ? keyToDate(date) : null}
           display={dateLabel}
+          minimumDate={keyToDate(
+            original && original.date < todayKey() ? original.date : todayKey(),
+          )}
           onChange={(d) => {
             setDate(todayKey(d));
             setDateError(null);

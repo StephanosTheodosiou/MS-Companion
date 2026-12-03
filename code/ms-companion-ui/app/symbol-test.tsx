@@ -10,7 +10,7 @@ import { Row } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
 import { TopBar } from '@/components/layout/top-bar';
-import { space } from '@/constants/design-tokens';
+import { layout, space } from '@/constants/design-tokens';
 import { useConfirmLeave } from '@/hooks/use-confirm-leave';
 import { makeStyles, useColors } from '@/hooks/use-colors';
 import type { TestSession } from '@/types/health';
@@ -268,69 +268,71 @@ export default function SymbolTestScreen() {
     const active = phase !== 'countdown';
     return (
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-        <View style={styles.top}>
-          <AppText variant="overline" style={styles.center}>
-            {phase === 'practice'
-              ? `Practice ${practiceItem + 1} of ${PRACTICE_ITEMS}`
-              : phase === 'countdown'
-                ? 'Get ready'
-                : 'Symbol matching'}
-          </AppText>
-          {phase === 'running' ? (
-            <View style={styles.track} accessibilityLabel={`${secondsLeft} seconds left`}>
-              <View style={[styles.bar, { width: `${(secondsLeft / SYMBOL_SECONDS) * 100}%` }]} />
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.key}>
-          {DIGITS.map((digit) => (
-            <View key={digit} style={[styles.keyCell, hint === digit && styles.keyCellHint]}>
-              <SymbolGlyph index={key[digit - 1]} size={28} color={colors.ink} />
-              <Text allowFontScaling={false} style={styles.keyDigit}>
-                {digit}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={styles.middle}>
-          <View style={styles.card}>
-            {active ? (
-              <SymbolGlyph index={symbol} size={110} color={colors.ink} />
-            ) : (
-              <Text allowFontScaling={false} style={styles.countdown}>
-                {countdown}
-              </Text>
-            )}
+        <View style={styles.column}>
+          <View style={styles.top}>
+            <AppText variant="overline" style={styles.center}>
+              {phase === 'practice'
+                ? `Practice ${practiceItem + 1} of ${PRACTICE_ITEMS}`
+                : phase === 'countdown'
+                  ? 'Get ready'
+                  : 'Symbol matching'}
+            </AppText>
+            {phase === 'running' ? (
+              <View style={styles.track} accessibilityLabel={`${secondsLeft} seconds left`}>
+                <View style={[styles.bar, { width: `${(secondsLeft / SYMBOL_SECONDS) * 100}%` }]} />
+              </View>
+            ) : null}
           </View>
-          <AppText variant="footnote" style={styles.center}>
-            {hint !== null
-              ? `Not quite. This symbol is ${hint} in the key. Tap ${hint}.`
-              : phase === 'countdown'
-                ? 'Look at the key while you wait.'
-                : ' '}
-          </AppText>
-        </View>
 
-        <View style={styles.keypad}>
-          {KEYPAD_ROWS.map((row) => (
-            <View key={row[0]} style={styles.keypadRow}>
-              {row.map((digit) => (
-                <Pressable
-                  key={digit}
-                  disabled={!active}
-                  onPressIn={() => onDigit(digit)}
-                  accessibilityRole="button"
-                  accessibilityLabel={String(digit)}
-                  style={({ pressed }) => [styles.keypadButton, pressed && styles.keypadPressed]}>
-                  <Text allowFontScaling={false} style={styles.keypadDigit}>
-                    {digit}
-                  </Text>
-                </Pressable>
-              ))}
+          <View style={styles.key}>
+            {DIGITS.map((digit) => (
+              <View key={digit} style={[styles.keyCell, hint === digit && styles.keyCellHint]}>
+                <SymbolGlyph index={key[digit - 1]} size={28} color={colors.ink} />
+                <Text allowFontScaling={false} style={styles.keyDigit}>
+                  {digit}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.middle}>
+            <View style={styles.card}>
+              {active ? (
+                <SymbolGlyph index={symbol} size={110} color={colors.ink} />
+              ) : (
+                <Text allowFontScaling={false} style={styles.countdown}>
+                  {countdown}
+                </Text>
+              )}
             </View>
-          ))}
+            <AppText variant="footnote" style={styles.center}>
+              {hint !== null
+                ? `Not quite. This symbol is ${hint} in the key. Tap ${hint}.`
+                : phase === 'countdown'
+                  ? 'Look at the key while you wait.'
+                  : ' '}
+            </AppText>
+          </View>
+
+          <View style={styles.keypad}>
+            {KEYPAD_ROWS.map((row) => (
+              <View key={row[0]} style={styles.keypadRow}>
+                {row.map((digit) => (
+                  <Pressable
+                    key={digit}
+                    disabled={!active}
+                    onPressIn={() => onDigit(digit)}
+                    accessibilityRole="button"
+                    accessibilityLabel={String(digit)}
+                    style={({ pressed }) => [styles.keypadButton, pressed && styles.keypadPressed]}>
+                    <Text allowFontScaling={false} style={styles.keypadDigit}>
+                      {digit}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ))}
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -368,6 +370,7 @@ export default function SymbolTestScreen() {
 
 const useStyles = makeStyles((colors) => ({
   fill: { flex: 1, backgroundColor: colors.page },
+  column: { flex: 1, width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
   top: { paddingTop: space.lg, paddingHorizontal: space.lg, gap: space.sm },
   center: { textAlign: 'center' },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
