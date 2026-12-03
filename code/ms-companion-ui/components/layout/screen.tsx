@@ -1,7 +1,7 @@
 import React from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { space } from '@/constants/design-tokens';
+import { layout, space } from '@/constants/design-tokens';
 import { makeStyles, useColors } from '@/hooks/use-colors';
 import { AppText } from '@/components/ui/app-text';
 
@@ -49,11 +49,11 @@ export function Screen({
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {topBar ? <View style={styles.topBar}>{topBar}</View> : null}
+        {topBar ? <View style={[styles.topBar, styles.column]}>{topBar}</View> : null}
         <ScrollView
           ref={scrollRef}
           style={styles.flex}
-          contentContainerStyle={[styles.content, !topBar && styles.contentNoBar]}
+          contentContainerStyle={[styles.content, styles.column, !topBar && styles.contentNoBar]}
           keyboardShouldPersistTaps="handled">
           {title ? (
             <View style={styles.titleBlock}>
@@ -72,7 +72,7 @@ export function Screen({
           ) : null}
           {children}
         </ScrollView>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? <View style={[styles.footer, styles.column]}>{footer}</View> : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -81,6 +81,7 @@ export function Screen({
 const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.page },
   flex: { flex: 1 },
+  column: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
   topBar: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.md },
   content: {
     paddingHorizontal: space.xl,

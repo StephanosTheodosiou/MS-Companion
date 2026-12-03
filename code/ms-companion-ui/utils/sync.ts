@@ -14,7 +14,13 @@ import {
   setUserValue,
   type StoredRecord,
 } from '@/utils/localDatabase';
-import { announceSyncedData, getConsents } from '@/utils/storage';
+import { pushConsents } from '@/utils/patientApi';
+import {
+  announceSyncedData,
+  clearPendingConsents,
+  getConsents,
+  getPendingConsents,
+} from '@/utils/storage';
 import {
   emptySyncLists,
   type MedicationScheduleSyncDto,
@@ -166,6 +172,7 @@ async function refreshCounts(current: number): Promise<void> {
 async function runOnce(current: number): Promise<void> {
   update({ phase: 'syncing' }, current);
   try {
+    await sendPendingConsents();
     await pushAll(current);
     const applied = await pullAll(current);
     if (current !== session) return;
@@ -230,6 +237,13 @@ class PushBatch {
     this.size = 0;
     return handlePushResponse(await syncApi.push(lists), owners);
   }
+}
+
+async function sendPendingConsents(): Promise<void> {
+  const pending = await getPendingConsents();
+  if (Object.keys(pending).length === 0) return;
+  await pushConsents(pending);
+  await clearPendingConsents(pending);
 }
 
 async function pushAll(current: number): Promise<void> {

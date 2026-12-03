@@ -11,7 +11,7 @@ import { Row, SwitchRow } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
 import { TopBar } from '@/components/layout/top-bar';
-import { space } from '@/constants/design-tokens';
+import { layout, space } from '@/constants/design-tokens';
 import { useConfirmLeave } from '@/hooks/use-confirm-leave';
 import { makeStyles, useColors } from '@/hooks/use-colors';
 import type { TestSession } from '@/types/health';
@@ -252,33 +252,38 @@ export default function WalkTestScreen() {
     const walking = phase === 'walking';
     return (
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-        <View style={styles.middle}>
-          <AppText variant="overline" style={styles.center}>
-            {walking ? 'Walking' : 'Phone in your pocket now'}
-          </AppText>
-          <Text allowFontScaling={false} style={styles.big} accessibilityLiveRegion="polite">
-            {walking ? minutesAndSeconds(secondsLeft) : String(countdown)}
-          </Text>
-          <AppText variant="body" style={styles.center}>
-            {walking
-              ? 'Keep walking until it vibrates three times.'
-              : 'Start walking when it vibrates.'}
-          </AppText>
-        </View>
-        <View style={styles.bottom}>
-          {walking ? (
-            <Pressable
-              onLongPress={() => void finish(true)}
-              delayLongPress={1500}
-              accessibilityRole="button"
-              accessibilityLabel="Stop the test"
-              accessibilityHint="Press and hold to stop early"
-              style={({ pressed }) => [styles.stop, pressed && { backgroundColor: colors.muted }]}>
-              <AppText variant="label">Hold to stop</AppText>
-            </Pressable>
-          ) : (
-            <Button label="Cancel" variant="plain" onPress={cancel} />
-          )}
+        <View style={styles.column}>
+          <View style={styles.middle}>
+            <AppText variant="overline" style={styles.center}>
+              {walking ? 'Walking' : 'Phone in your pocket now'}
+            </AppText>
+            <Text allowFontScaling={false} style={styles.big} accessibilityLiveRegion="polite">
+              {walking ? minutesAndSeconds(secondsLeft) : String(countdown)}
+            </Text>
+            <AppText variant="body" style={styles.center}>
+              {walking
+                ? 'Keep walking until it vibrates three times.'
+                : 'Start walking when it vibrates.'}
+            </AppText>
+          </View>
+          <View style={styles.bottom}>
+            {walking ? (
+              <Pressable
+                onLongPress={() => void finish(true)}
+                delayLongPress={1500}
+                accessibilityRole="button"
+                accessibilityLabel="Stop the test"
+                accessibilityHint="Press and hold to stop early"
+                style={({ pressed }) => [
+                  styles.stop,
+                  pressed && { backgroundColor: colors.muted },
+                ]}>
+                <AppText variant="label">Hold to stop</AppText>
+              </Pressable>
+            ) : (
+              <Button label="Cancel" variant="plain" onPress={cancel} />
+            )}
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -357,6 +362,7 @@ export default function WalkTestScreen() {
 
 const useStyles = makeStyles((colors) => ({
   fill: { flex: 1, backgroundColor: colors.page },
+  column: { flex: 1, width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
   middle: {
     flex: 1,
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Share } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Row, SwitchRow } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
@@ -17,14 +17,16 @@ import { formatShortDate, formatTime, todayKey } from '@/utils/date';
 import { fetchConsents, pushConsents } from '@/utils/patientApi';
 import { requestReminderPermission, scheduleTestReminder } from '@/utils/reminders';
 import {
-  exportAllData,
   getConsents,
   getProfile,
   listBloodTests,
-  saveAllConsents,
+  queueConsent,
+  saveServerConsents,
   setConsent,
 } from '@/utils/storage';
 import { requestSync, syncNow, type SyncStatus } from '@/utils/sync';
+import { downloadMessage, forgetDownloadFolder, rememberedDownloadFolder } from '@/utils/download';
+import { downloadMyData } from '@/utils/serverExports';
 
 const TEXT_SIZES: { value: TextSize; label: string }[] = [
   { value: 'normal', label: 'Normal' },
@@ -58,6 +60,8 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { size, setSize } = useTextSize();
   const sync = useSyncStatus();
+  const [exporting, setExporting] = useState(false);
+  const [downloadFolder, setDownloadFolder] = useState<string | null>(null);
   const [consents, setConsents] = useState<ConsentMap | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [bloodTestNote, setBloodTestNote] = useState<string | undefined>(undefined);
@@ -70,10 +74,7 @@ export default function ProfileScreen() {
           setConsents(local);
           try {
             const server = await fetchConsents();
-            if (server.decided) {
-              setConsents(server.consents);
-              await saveAllConsents(server.consents);
-            }
+            if (server.decided) setConsents(await saveServerConsents(server.consents));
           } catch (e) {
             console.warn('Could not load consents from the server', e);
           }
@@ -85,6 +86,9 @@ export default function ProfileScreen() {
       listBloodTests()
         .then((tests) => setBloodTestNote(bloodTestSummary(tests)))
         .catch((e) => console.warn('Could not load blood tests', e));
+      rememberedDownloadFolder()
+        .then(setDownloadFolder)
+        .catch((e) => console.warn('Could not read the download folder', e));
     }, []),
   );
 
@@ -109,9 +113,23 @@ export default function ProfileScreen() {
       await setConsent(key, value);
       if (value) requestSync(0);
     } catch (e) {
+      const offline = e instanceof ApiError && e.isNetworkError;
+      if (offline) {
+        try {
+          await setConsent(key, value);
+          await queueConsent(key, value);
+          requestSync(0);
+          Alert.alert(
+            'Saved on this phone',
+            'Your choice is used on this phone now and will be sent to MS Companion when you are back online.',
+          );
+          return;
+        } catch (saveError) {
+          console.warn('Could not save consent on this phone', saveError);
+        }
+      }
       console.warn('Could not save consent', e);
       setConsents((c) => (c ? { ...c, [key]: !value } : c));
-      const offline = e instanceof ApiError && e.isNetworkError;
       Alert.alert(
         'Your choice was not saved',
         offline
@@ -122,12 +140,31 @@ export default function ProfileScreen() {
   };
 
   const onExport = async () => {
+    if (exporting) return;
+    setExporting(true);
     try {
-      await Share.share({ title: 'MS Companion data', message: await exportAllData() });
+      const result = await downloadMyData();
+      const message = downloadMessage(result, 'Your data');
+      if (message && Platform.OS !== 'web') Alert.alert('Saved', message);
+      setDownloadFolder(await rememberedDownloadFolder());
     } catch (e) {
       console.warn('Could not export data', e);
-      Alert.alert('Your data was not exported', 'Please try again.');
+      const offline = e instanceof ApiError && e.isNetworkError;
+      Alert.alert(
+        'Your data was not exported',
+        offline
+          ? "MS Companion couldn't be reached. Check your internet connection and try again."
+          : 'Please try again.',
+      );
+    } finally {
+      setExporting(false);
     }
+  };
+
+  const onChangeFolder = async () => {
+    await forgetDownloadFolder();
+    setDownloadFolder(null);
+    Alert.alert('Download folder', 'The next download will ask you to choose a folder.');
   };
 
   const onLogout = () => {
@@ -231,7 +268,27 @@ export default function ProfileScreen() {
           onPress={() => void syncNow()}
           accessibilityHint="Syncs your data now"
         />
-        <Row icon="download" label="Export my data" chevron onPress={onExport} />
+        <Row
+          icon="download"
+          label="Export my data"
+          description="Everything MS Companion stores about you, as a .json file. Needs internet."
+          value={exporting ? 'Preparing…' : undefined}
+          chevron
+          onPress={() => void onExport()}
+        />
+        {Platform.OS === 'android' ? (
+          <Row
+            icon="folder"
+            label="Download folder"
+            description={
+              downloadFolder
+                ? 'Where downloads are saved. Tap to choose another folder next time.'
+                : 'You choose it the first time you download something.'
+            }
+            value={downloadFolder ?? 'Not chosen'}
+            onPress={downloadFolder ? () => void onChangeFolder() : undefined}
+          />
+        ) : null}
         <Row
           icon="trash-2"
           label="Delete my account"

@@ -2,18 +2,36 @@ import { Redirect, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/context/auth-context';
-import { fetchConsents, pushConsents } from '@/utils/patientApi';
-import { completeOnboarding, getConsents, hasCompletedOnboarding } from '@/utils/storage';
+import { fetchConsents, fetchProfile, pushConsents } from '@/utils/patientApi';
+import {
+  completeOnboarding,
+  getConsents,
+  getProfile,
+  hasCompletedOnboarding,
+  isProfileUnsynced,
+  getPendingConsents,
+  saveProfile,
+  saveServerConsents,
+} from '@/utils/storage';
+import { requestSync } from '@/utils/sync';
 
 async function isOnboarded(signedIn: boolean): Promise<boolean> {
   if (await hasCompletedOnboarding()) {
-    if (signedIn) void recordConsentsIfMissing();
+    if (signedIn) {
+      void reconcileConsents();
+      void restoreProfile();
+    }
     return true;
   }
   if (!signedIn) return false;
   try {
-    const { decided } = await fetchConsents();
-    if (decided) await completeOnboarding().catch(() => {});
+    const { decided, consents } = await fetchConsents();
+    if (decided) {
+      await saveServerConsents(consents).catch(() => {});
+      await restoreProfile();
+      await completeOnboarding().catch(() => {});
+      requestSync(0);
+    }
     return decided;
   } catch (e) {
     console.warn('Could not check setup with the server', e);
@@ -21,10 +39,32 @@ async function isOnboarded(signedIn: boolean): Promise<boolean> {
   }
 }
 
-async function recordConsentsIfMissing(): Promise<void> {
+async function restoreProfile(): Promise<void> {
   try {
-    const { decided } = await fetchConsents();
-    if (!decided) await pushConsents(await getConsents());
+    if (await isProfileUnsynced()) return;
+    const [local, server] = await Promise.all([getProfile(), fetchProfile()]);
+    await saveProfile({ ...local, ...server });
+  } catch (e) {
+    console.warn('Could not restore the profile from the server', e);
+  }
+}
+
+async function reconcileConsents(): Promise<void> {
+  try {
+    const server = await fetchConsents();
+    if (!server.decided) {
+      await pushConsents(await getConsents());
+      return;
+    }
+    const [local, pending] = await Promise.all([getConsents(), getPendingConsents()]);
+    const wanted = { ...server.consents, ...pending };
+    const differs = (Object.keys(wanted) as (keyof typeof wanted)[]).some(
+      (key) => wanted[key] !== local[key],
+    );
+    if (differs) {
+      await saveServerConsents(server.consents);
+      requestSync(0);
+    }
   } catch (e) {
     console.warn('Could not check consent with the server', e);
   }

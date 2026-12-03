@@ -154,6 +154,31 @@ export async function getConsents(): Promise<ConsentMap> {
   return Object.fromEntries(CONSENT_KEYS.map((key, i) => [key, values[i] === true])) as ConsentMap;
 }
 
+const PENDING_CONSENTS_KEY = 'consent.pending';
+
+export async function getPendingConsents(): Promise<Partial<ConsentMap>> {
+  return (await getUserValue<Partial<ConsentMap>>(PENDING_CONSENTS_KEY)) ?? {};
+}
+
+export async function queueConsent(key: ConsentKey, granted: boolean): Promise<void> {
+  const pending = await getPendingConsents();
+  await setUserValue(PENDING_CONSENTS_KEY, { ...pending, [key]: granted });
+}
+
+export async function clearPendingConsents(sent: Partial<ConsentMap>): Promise<void> {
+  const pending = await getPendingConsents();
+  for (const key of Object.keys(sent) as ConsentKey[]) {
+    if (pending[key] === sent[key]) delete pending[key];
+  }
+  await setUserValue(PENDING_CONSENTS_KEY, pending);
+}
+
+export async function saveServerConsents(server: ConsentMap): Promise<ConsentMap> {
+  const merged = { ...server, ...(await getPendingConsents()) };
+  await saveAllConsents(merged);
+  return merged;
+}
+
 export async function setConsent(key: ConsentKey, granted: boolean): Promise<void> {
   await setUserValue(consentValueKey(key), granted);
   announce('consents');
@@ -347,55 +372,6 @@ export async function listTestSessions(testType?: TestType): Promise<TestSession
   return (await listRecords<TestSession>('testSession'))
     .filter((s) => !testType || s.testType === testType)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-}
-
-export async function exportAllData(): Promise<string> {
-  const [
-    consents,
-    profile,
-    textSize,
-    checkIns,
-    medications,
-    doseLogs,
-    sideEffects,
-    symptomEntries,
-    appointments,
-    questions,
-    bloodTests,
-    testSessions,
-  ] = await Promise.all([
-    getConsents(),
-    getProfile(),
-    getTextSize(),
-    listCheckIns(),
-    listMedications(),
-    listAllDoseLogs(),
-    listSideEffects(),
-    listSymptomEntries(),
-    listAppointments(),
-    listQuestions(),
-    listBloodTests(),
-    listTestSessions(),
-  ]);
-  return JSON.stringify(
-    {
-      exportedAt: new Date().toISOString(),
-      consents,
-      profile,
-      settings: { textSize },
-      checkIns,
-      medications,
-      doseLogs,
-      sideEffects,
-      symptomEntries,
-      appointments,
-      questions,
-      bloodTests,
-      testSessions,
-    },
-    null,
-    2,
-  );
 }
 
 export async function deleteAllData(): Promise<void> {

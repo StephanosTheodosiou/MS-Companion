@@ -4,7 +4,7 @@ import { formatShortDate, todayKey } from '@/utils/date';
 
 /** "Mon 30 Nov · 10:30–11:15" (no end time for entries saved before it was asked). */
 export function appointmentTitle(a: Appointment): string {
-  const times = a.endTime ? `${a.time}–${a.endTime}` : a.time;
+  const times = a.endTime ? `${a.time}\u2060–\u2060${a.endTime}` : a.time;
   return `${formatShortDate(a.date)} · ${times}`;
 }
 
