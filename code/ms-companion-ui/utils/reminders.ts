@@ -186,22 +186,6 @@ export function syncReminders(): Promise<void> {
   });
 }
 
-/** For testing on a phone: one reminder in 2 minutes (switching Reminders off cancels it). */
-export function scheduleTestReminder(): Promise<void> {
-  if (!supported) return Promise.resolve();
-  return serial(async () => {
-    await ensureChannel();
-    await Notifications.scheduleNotificationAsync({
-      content: { title: 'Test reminder', body: 'Reminders are working.', data: { kind: 'test' } },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 120,
-        ...channel(),
-      },
-    });
-  });
-}
-
 /**
  * Keeps reminders in step with the login state. Used once, in app/_layout.tsx.
  * Signed in: schedule now and again after every change to medicines, blood tests or consents.

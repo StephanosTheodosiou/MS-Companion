@@ -15,7 +15,7 @@ import { ApiError } from '@/utils/apiClient';
 import { bloodTestSummary } from '@/utils/bloodTest';
 import { formatShortDate, formatTime, todayKey } from '@/utils/date';
 import { fetchConsents, pushConsents } from '@/utils/patientApi';
-import { requestReminderPermission, scheduleTestReminder } from '@/utils/reminders';
+import { requestReminderPermission } from '@/utils/reminders';
 import {
   exportAllData,
   getConsents,
@@ -209,18 +209,6 @@ export default function ProfileScreen() {
             ))
           : null}
         {/* N5 "done when": a reminder 2 minutes ahead. Only in development, never for real users. */}
-        {__DEV__ && consents?.notifications ? (
-          <Row
-            icon="bell"
-            label="Send a test reminder in 2 minutes"
-            description="Development only. Switching Reminders off cancels it."
-            onPress={() =>
-              void scheduleTestReminder().then(() =>
-                Alert.alert('Test reminder set', 'It should arrive in about 2 minutes.'),
-              )
-            }
-          />
-        ) : null}
       </Section>
 
       <Section header="Your data" iconInset>
