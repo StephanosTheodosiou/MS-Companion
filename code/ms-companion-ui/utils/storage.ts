@@ -23,6 +23,7 @@ import {
   getUserValue,
   isUserDatabaseOpen,
   listRecords,
+  listRecordsWithCreatedAt,
   listRecordsWithState,
   putRecord,
   removeDeviceValue,
@@ -244,6 +245,11 @@ export async function saveCheckIn(checkIn: CheckIn): Promise<void> {
 
 export async function listMedications(): Promise<Medication[]> {
   return listRecords<Medication>('medication');
+}
+
+export async function listMedicationsAddedAt(): Promise<Record<string, string>> {
+  const rows = await listRecordsWithCreatedAt<Medication>('medication');
+  return Object.fromEntries(rows.map((row) => [row.value.id, row.createdAt]));
 }
 
 export async function getMedication(id: string): Promise<Medication | null> {

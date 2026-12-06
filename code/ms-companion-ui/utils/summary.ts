@@ -55,6 +55,7 @@ export interface VisitSummary {
   symptomEntries: SymptomEntry[];
   dosesTaken: number;
   dosesSkipped: number;
+  dosesMissed: number;
   /** date is when the side effect started; severity is null for entries saved before it was asked. */
   sideEffects: { description: string; medicine: string; severity: string | null; date: string }[];
   openQuestions: DoctorQuestion[];
@@ -62,6 +63,32 @@ export interface VisitSummary {
 }
 
 export const DEFAULT_PERIOD_DAYS = 30;
+
+function countMissedDoses(
+  medications: Medication[],
+  addedAt: Record<string, string>,
+  doseLogs: DoseLog[],
+  from: string,
+  now: Date,
+): number {
+  const logged = new Set(doseLogs.map((l) => `${l.medicationId}|${l.date}|${l.time}`));
+  const today = todayKey(now);
+  let missed = 0;
+  for (const medication of medications) {
+    const added = Date.parse(addedAt[medication.id] ?? '');
+    if (Number.isNaN(added)) continue;
+    const [y, m, d] = from.split('-').map(Number);
+    for (let day = new Date(y, m - 1, d); todayKey(day) < today; day.setDate(day.getDate() + 1)) {
+      const date = todayKey(day);
+      for (const time of medication.times) {
+        const [hh, mm] = time.split(':').map(Number);
+        const due = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm).getTime();
+        if (due >= added && !logged.has(`${medication.id}|${date}|${time}`)) missed++;
+      }
+    }
+  }
+  return missed;
+}
 
 const average = (values: number[]) =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -74,6 +101,7 @@ export function buildVisitSummary(input: {
   symptomEntries: SymptomEntry[];
   doseLogs: DoseLog[];
   medications: Medication[];
+  medicationsAddedAt?: Record<string, string>;
   sideEffects: SideEffect[];
   questions: DoctorQuestion[];
   testSessions?: TestSession[];
@@ -129,6 +157,13 @@ export function buildVisitSummary(input: {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     dosesTaken: logs.filter((l) => l.status === 'taken').length,
     dosesSkipped: logs.filter((l) => l.status === 'skipped').length,
+    dosesMissed: countMissedDoses(
+      input.medications,
+      input.medicationsAddedAt ?? {},
+      input.doseLogs,
+      from,
+      now,
+    ),
     sideEffects: input.sideEffects
       .filter((s) => inPeriod(todayKey(new Date(s.loggedAt))))
       .map((s) => ({

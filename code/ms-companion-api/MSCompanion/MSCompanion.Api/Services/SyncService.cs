@@ -120,12 +120,13 @@ public sealed class SyncService(
             return null;
         }
 
+        var settled = clock.GetUtcNow() - SettleDelay;
+        var since = after.IsEmpty ? settled : after.Since;
+
         if (await NeedsResetAsync(patientId, after, ct))
         {
             return SyncPullResponse.Reset();
         }
-
-        var settled = clock.GetUtcNow() - SettleDelay;
 
         var checkInCursor = after[SyncType.CheckIns];
         var checkIns = Page(
@@ -160,7 +161,7 @@ public sealed class SyncService(
             [SyncType.SideEffects] = sideEffects.Next,
             [SyncType.BloodTests] = bloodTests.Next,
             [SyncType.TestSessions] = testSessions.Next,
-        });
+        }, since);
 
         return new SyncPullResponse
         {
@@ -196,7 +197,8 @@ public sealed class SyncService(
         return marks.Count > 0 && SyncTypes.Any(t =>
             after[t.Key] is { } cursor
             && marks.TryGetValue(t.Value, out var purgedThrough)
-            && cursor.ServerUpdatedAt < purgedThrough);
+            && cursor.ServerUpdatedAt < purgedThrough
+            && !(after.Since >= purgedThrough));
     }
 
     private static readonly Dictionary<SyncType, Type> SyncTypes = new()

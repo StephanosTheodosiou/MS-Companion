@@ -256,6 +256,17 @@ export async function removeRecord(type: RecordType, key: string): Promise<void>
   localChangeListener?.();
 }
 
+export async function listRecordsWithCreatedAt<T>(
+  type: RecordType,
+): Promise<{ value: T; createdAt: string }[]> {
+  const db = await userDb();
+  const rows = await db.getAllAsync<{ data: string; created_at: string }>(
+    'SELECT data, created_at FROM records WHERE type = ? AND deleted_at IS NULL ORDER BY created_at, record_key',
+    type,
+  );
+  return rows.map((row) => ({ value: JSON.parse(row.data) as T, createdAt: row.created_at }));
+}
+
 export async function listRecordsWithState<T>(
   type: RecordType,
 ): Promise<{ value: T; syncState: SyncState }[]> {

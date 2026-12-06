@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MSCompanion.Api.Services;
 
 public enum SyncType
@@ -17,16 +19,25 @@ public enum SyncType
 public readonly struct SyncCursorSet
 {
     private const string Prefix = "v2.";
+    private const string SincePrefix = "v3.";
     private const string Empty = "-";
     private static readonly int Count = Enum.GetValues<SyncType>().Length;
 
     private readonly SyncCursor?[]? positions;
 
-    private SyncCursorSet(SyncCursor?[] positions) => this.positions = positions;
+    private SyncCursorSet(SyncCursor?[] positions, DateTimeOffset? since)
+    {
+        this.positions = positions;
+        Since = since;
+    }
+
+    public DateTimeOffset? Since { get; }
+
+    public bool IsEmpty => positions is null;
 
     public SyncCursor? this[SyncType type] => positions?[(int)type];
 
-    public static SyncCursorSet From(IReadOnlyDictionary<SyncType, SyncCursor?> cursors)
+    public static SyncCursorSet From(IReadOnlyDictionary<SyncType, SyncCursor?> cursors, DateTimeOffset? since = null)
     {
         var positions = new SyncCursor?[Count];
         foreach (var (type, cursor) in cursors)
@@ -34,13 +45,16 @@ public readonly struct SyncCursorSet
             positions[(int)type] = cursor;
         }
 
-        return new SyncCursorSet(positions);
+        return new SyncCursorSet(positions, since);
     }
 
     public override string ToString()
     {
         var self = this;
-        return Prefix + string.Join('.', Enum.GetValues<SyncType>().Select(t => self[t]?.ToString() ?? Empty));
+        var list = string.Join('.', Enum.GetValues<SyncType>().Select(t => self[t]?.ToString() ?? Empty));
+        return Since is { } since
+            ? $"{SincePrefix}{since.UtcTicks.ToString(CultureInfo.InvariantCulture)}.{list}"
+            : Prefix + list;
     }
 
     public static bool TryParse(string? value, out SyncCursorSet cursors)
@@ -53,7 +67,28 @@ public readonly struct SyncCursorSet
 
         var positions = new SyncCursor?[Count];
 
-        if (!value.StartsWith(Prefix, StringComparison.Ordinal))
+        DateTimeOffset? since = null;
+        string list;
+        if (value.StartsWith(SincePrefix, StringComparison.Ordinal))
+        {
+            var rest = value[SincePrefix.Length..];
+            var dot = rest.IndexOf('.');
+            if (dot < 0
+                || !long.TryParse(rest[..dot], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+                || ticks < DateTimeOffset.MinValue.UtcTicks
+                || ticks > DateTimeOffset.MaxValue.UtcTicks)
+            {
+                return false;
+            }
+
+            since = new DateTimeOffset(ticks, TimeSpan.Zero);
+            list = rest[(dot + 1)..];
+        }
+        else if (value.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            list = value[Prefix.Length..];
+        }
+        else
         {
             if (!SyncCursor.TryParse(value, out var checkIns))
             {
@@ -61,11 +96,11 @@ public readonly struct SyncCursorSet
             }
 
             positions[(int)SyncType.CheckIns] = checkIns;
-            cursors = new SyncCursorSet(positions);
+            cursors = new SyncCursorSet(positions, null);
             return true;
         }
 
-        var parts = value[Prefix.Length..].Split('.');
+        var parts = list.Split('.');
         if (parts.Length > Count)
         {
             return false;
@@ -86,7 +121,7 @@ public readonly struct SyncCursorSet
             positions[i] = cursor;
         }
 
-        cursors = new SyncCursorSet(positions);
+        cursors = new SyncCursorSet(positions, since);
         return true;
     }
 }

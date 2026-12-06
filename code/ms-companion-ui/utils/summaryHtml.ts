@@ -46,7 +46,7 @@ export function visitSummaryHtml(
   const period = summary.lastVisit
     ? `Since the last visit on ${formatShortDate(summary.from)} (${summary.days} days)`
     : `Last ${summary.days} days`;
-  const totalDoses = summary.dosesTaken + summary.dosesSkipped;
+  const totalDoses = summary.dosesTaken + summary.dosesSkipped + summary.dosesMissed;
 
   const checkIns =
     summary.checkInDays > 0
@@ -78,7 +78,7 @@ export function visitSummaryHtml(
 
   const medication = `<table>
       ${row('Medicines', medications.length ? medications.map((m) => [m.name, m.dose].filter(Boolean).join(' ')).join(', ') : 'None added')}
-      ${totalDoses > 0 ? row('Doses taken', `${summary.dosesTaken} of ${totalDoses} (${Math.round((summary.dosesTaken / totalDoses) * 100)}%)`) : row('Doses taken', 'None logged')}
+      ${totalDoses > 0 ? row('Doses taken', `${summary.dosesTaken} of ${totalDoses} (${Math.round((summary.dosesTaken / totalDoses) * 100)}%), ${summary.dosesMissed} missed, ${summary.dosesSkipped} skipped`) : row('Doses taken', 'None due')}
     </table>
     ${
       summary.sideEffects.length
