@@ -56,6 +56,19 @@ function describeSync(sync: SyncStatus): string {
   return parts.join(' · ');
 }
 
+const WITHDRAWAL_WARNINGS: Partial<Record<ConsentKey, { title: string; message: string }>> = {
+  medication: {
+    title: 'Turn off Medication?',
+    message:
+      "This deletes your medicines, dose history, side effects and blood-test reminders from MS Companion, on this phone and on the server. It can't be undone. To keep a copy, use Export my data first.",
+  },
+  functionTests: {
+    title: 'Turn off Function tests?',
+    message:
+      "This deletes all your tapping, symbol matching and walking results from MS Companion, on this phone and on the server. It can't be undone. To keep a copy, use Export my data first.",
+  },
+};
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -93,7 +106,23 @@ export default function ProfileScreen() {
     }, []),
   );
 
-  const onToggle = async (key: ConsentKey, value: boolean) => {
+  const onToggle = (key: ConsentKey, value: boolean) => {
+    const warning = value ? undefined : WITHDRAWAL_WARNINGS[key];
+    if (!warning) {
+      void applyConsent(key, value);
+      return;
+    }
+    Alert.alert(warning.title, warning.message, [
+      { text: 'Keep it on', style: 'cancel' },
+      {
+        text: 'Turn off and delete',
+        style: 'destructive',
+        onPress: () => void applyConsent(key, value),
+      },
+    ]);
+  };
+
+  const applyConsent = async (key: ConsentKey, value: boolean) => {
     // N5: the phone's permission is asked the first time Reminders is switched on, not at app start.
     if (key === 'notifications' && value && !(await requestReminderPermission())) {
       Alert.alert(
@@ -112,7 +141,7 @@ export default function ProfileScreen() {
       // Recorded on the server first (GDPR: the record of the choice), then on the phone.
       await pushConsents({ [key]: value });
       await setConsent(key, value);
-      if (value) requestSync(0);
+      requestSync(0);
     } catch (e) {
       const offline = e instanceof ApiError && e.isNetworkError;
       if (offline) {
