@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { type GestureResponderEvent, Pressable, View } from 'react-native';
+import {
+  type GestureResponderEvent,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '@/components/ui/app-text';
@@ -8,9 +14,9 @@ import { ErrorNote, Note } from '@/components/ui/notice';
 import { Row } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
 import { Section } from '@/components/layout/section';
-import { StepHeader } from '@/components/layout/step-header';
+import { BackButton, StepHeader } from '@/components/layout/step-header';
 import { TopBar } from '@/components/layout/top-bar';
-import { space } from '@/constants/design-tokens';
+import { layout, space } from '@/constants/design-tokens';
 import { useConfirmLeave } from '@/hooks/use-confirm-leave';
 import { makeStyles, useColors } from '@/hooks/use-colors';
 import type { Hand, TestSession } from '@/types/health';
@@ -29,6 +35,9 @@ type Phase = 'intro' | 'ready' | 'countdown' | 'running' | 'done';
 
 const COUNTDOWN_FROM = 3;
 const DURATION_MS = TAPPING_SECONDS * 1000;
+const TICK_MS = 100;
+
+const clockMs = () => performance.now();
 
 export default function TappingTestScreen() {
   const router = useRouter();
@@ -38,7 +47,7 @@ export default function TappingTestScreen() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [handIndex, setHandIndex] = useState(0);
   const [countdown, setCountdown] = useState(COUNTDOWN_FROM);
-  const [secondsLeft, setSecondsLeft] = useState(TAPPING_SECONDS);
+  const [tenthsLeft, setTenthsLeft] = useState(TAPPING_SECONDS * 10);
   const [tapCount, setTapCount] = useState(0);
   const [summaries, setSummaries] = useState<Partial<Record<Hand, HandSummary>>>({});
   const [previous, setPrevious] = useState<TestSession[]>([]);
@@ -52,6 +61,8 @@ export default function TappingTestScreen() {
   const rawTaps = useRef<Partial<Record<Hand, number[]>>>({});
   const sessionStart = useRef<Date | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { width, height } = useWindowDimensions();
 
   const hand = TAPPING_HANDS[handIndex];
   const inProgress = phase !== 'intro' && phase !== 'done';
@@ -65,6 +76,8 @@ export default function TappingTestScreen() {
   const clearTimers = useCallback(() => {
     for (const timer of timers.current) clearTimeout(timer);
     timers.current = [];
+    if (ticker.current) clearInterval(ticker.current);
+    ticker.current = null;
   }, []);
 
   useEffect(() => {
@@ -132,12 +145,15 @@ export default function TappingTestScreen() {
     taps.current = [];
     useNativeClock.current = null;
     setTapCount(0);
-    setSecondsLeft(TAPPING_SECONDS);
+    setTenthsLeft(TAPPING_SECONDS * 10);
     if (!sessionStart.current) sessionStart.current = new Date();
     running.current = true;
     setPhase('running');
-    for (let s = 1; s < TAPPING_SECONDS; s += 1)
-      later(() => setSecondsLeft(TAPPING_SECONDS - s), s * 1000);
+    const startedAt = clockMs();
+    ticker.current = setInterval(() => {
+      const left = Math.max(0, DURATION_MS - (clockMs() - startedAt));
+      setTenthsLeft(Math.ceil(left / TICK_MS));
+    }, TICK_MS);
     later(finishHand, DURATION_MS);
   };
 
@@ -160,6 +176,20 @@ export default function TappingTestScreen() {
   };
 
   const leave = () => router.back();
+
+  const stopTest = () => {
+    running.current = false;
+    clearTimers();
+    handRef.current = 0;
+    setHandIndex(0);
+    taps.current = [];
+    rawTaps.current = {};
+    summariesRef.current = {};
+    setSummaries({});
+    sessionStart.current = null;
+    setTapCount(0);
+    setPhase('intro');
+  };
 
   if (phase === 'intro') {
     return (
@@ -223,30 +253,90 @@ export default function TappingTestScreen() {
 
   if (phase === 'countdown' || phase === 'running') {
     const active = phase === 'running';
+    const compact = height < 720;
+    const ring = Math.round(Math.max(180, Math.min(width - 2 * space.xl, height * 0.36, 320)));
+    const inner = Math.round(ring * 0.86);
+    const lastHand = handIndex === TAPPING_HANDS.length - 1;
     return (
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <AppText variant="overline" style={styles.center}>
-            {`${hand} hand`}
-          </AppText>
-          <AppText variant="largeTitle" style={styles.center} accessibilityLiveRegion="polite">
-            {active ? String(secondsLeft) : String(countdown)}
-          </AppText>
-          <AppText variant="footnote" style={styles.center}>
-            {active ? 'seconds left' : 'Get ready'}
-          </AppText>
-        </View>
-        <View style={styles.targetArea}>
-          <Pressable
-            onPressIn={onTap}
-            disabled={!active}
-            accessibilityRole="button"
-            accessibilityLabel="Tap here"
-            style={[styles.target, { backgroundColor: active ? colors.accent : colors.track }]}>
-            <AppText variant="largeTitle" color={colors.onAccent}>
-              {active ? String(tapCount) : 'Wait'}
+        <View style={styles.column}>
+          <View style={styles.titleBar}>
+            <BackButton onPress={leave} />
+            <AppText variant="label" style={styles.titleText}>
+              Finger tapping
             </AppText>
-          </Pressable>
+            <View style={styles.titleSpacer} />
+          </View>
+
+          <View style={styles.timerBlock}>
+            <View style={styles.handPill}>
+              <Text allowFontScaling={false} style={styles.handPillText}>
+                {`${hand} hand`.toUpperCase()}
+              </Text>
+            </View>
+            <Text
+              allowFontScaling={false}
+              style={[styles.timer, compact && styles.timerCompact]}
+              accessibilityLiveRegion="polite">
+              {active ? (tenthsLeft / 10).toFixed(1) : String(countdown)}
+            </Text>
+            <Text allowFontScaling={false} style={styles.caption}>
+              {active ? 'SECONDS LEFT' : 'GET READY'}
+            </Text>
+          </View>
+
+          <View style={styles.targetArea}>
+            <Pressable
+              onPressIn={onTap}
+              disabled={!active}
+              accessibilityRole="button"
+              accessibilityLabel="Tap here"
+              style={[styles.ring, { width: ring, height: ring, borderRadius: ring / 2 }]}>
+              <View
+                style={[
+                  styles.target,
+                  {
+                    width: inner,
+                    height: inner,
+                    borderRadius: inner / 2,
+                    backgroundColor: active ? colors.accent : colors.track,
+                  },
+                ]}>
+                <Text allowFontScaling={false} style={styles.tapWord}>
+                  {active ? 'TAP' : 'WAIT'}
+                </Text>
+                <Text allowFontScaling={false} style={styles.tapHint}>
+                  {active ? 'as fast as you can' : 'get ready'}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+
+          <View style={styles.countBlock}>
+            <Text allowFontScaling={false} style={[styles.count, compact && styles.countCompact]}>
+              {String(tapCount)}
+            </Text>
+            <Text allowFontScaling={false} style={styles.caption}>
+              TAPS SO FAR
+            </Text>
+          </View>
+
+          <View style={styles.bottom}>
+            <Note icon="info">
+              {lastHand
+                ? 'Use one finger and keep your hand still. This is the last hand.'
+                : 'Use one finger and keep your hand still. The left hand comes next.'}
+            </Note>
+            <Pressable
+              onPress={stopTest}
+              accessibilityRole="button"
+              accessibilityHint="Ends the test without saving"
+              style={({ pressed }) => [styles.stop, pressed && styles.stopPressed]}>
+              <Text allowFontScaling={false} style={styles.stopText}>
+                Stop test
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -301,14 +391,48 @@ export default function TappingTestScreen() {
 
 const useStyles = makeStyles((colors) => ({
   fill: { flex: 1, backgroundColor: colors.page },
-  header: { paddingTop: space.xxl, paddingHorizontal: space.xl, gap: space.xs },
-  center: { textAlign: 'center' },
+  column: { flex: 1, width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
+  titleBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.xl,
+    paddingTop: space.sm,
+  },
+  titleText: { flex: 1, textAlign: 'center' },
+  titleSpacer: { width: 52 },
+  timerBlock: { alignItems: 'center', paddingTop: space.lg, gap: 2 },
+  handPill: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: 999,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  handPillText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.5, color: colors.accent },
+  timer: { fontSize: 76, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
+  timerCompact: { fontSize: 56 },
+  caption: { fontSize: 14, fontWeight: '600', letterSpacing: 1.2, color: colors.secondary },
   targetArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  target: {
-    width: 220,
-    height: 220,
-    borderRadius: 110,
+  ring: {
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.accentSoft,
+    borderWidth: 3,
+    borderColor: `${colors.accent}55`,
   },
+  target: { alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  tapWord: { fontSize: 40, fontWeight: '800', letterSpacing: 3, color: colors.onAccent },
+  tapHint: { fontSize: 17, color: colors.onAccent },
+  countBlock: { alignItems: 'center', gap: 2, paddingBottom: space.md },
+  count: { fontSize: 56, fontWeight: '800', color: colors.accent, fontVariant: ['tabular-nums'] },
+  countCompact: { fontSize: 44 },
+  bottom: { paddingHorizontal: space.xl, paddingBottom: space.md, gap: space.md },
+  stop: {
+    height: 56,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  stopPressed: { backgroundColor: colors.rowPressed },
+  stopText: { fontSize: 18, fontWeight: '700', color: colors.destructive },
 }));
