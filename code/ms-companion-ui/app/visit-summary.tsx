@@ -18,6 +18,7 @@ import {
   listAppointments,
   listCheckIns,
   listMedications,
+  listMedicationsAddedAt,
   listQuestions,
   listSideEffects,
   listSymptomEntries,
@@ -59,6 +60,7 @@ export default function VisitSummaryScreen() {
             symptomEntries,
             doseLogs,
             meds,
+            medicationsAddedAt,
             sideEffects,
             questions,
             prof,
@@ -69,6 +71,7 @@ export default function VisitSummaryScreen() {
             listSymptomEntries(),
             listAllDoseLogs(),
             listMedications(),
+            listMedicationsAddedAt(),
             listSideEffects(),
             listQuestions(),
             getProfile(),
@@ -81,6 +84,7 @@ export default function VisitSummaryScreen() {
               symptomEntries,
               doseLogs,
               medications: meds,
+              medicationsAddedAt,
               sideEffects,
               questions,
               testSessions,
@@ -106,7 +110,7 @@ export default function VisitSummaryScreen() {
   const period = summary.lastVisit
     ? `Since your last visit on ${formatShortDate(summary.from)} (${summary.days} days)`
     : `Last ${summary.days} days`;
-  const totalDoses = summary.dosesTaken + summary.dosesSkipped;
+  const totalDoses = summary.dosesTaken + summary.dosesSkipped + summary.dosesMissed;
   const iconFor = (key: string) => SYMPTOMS.find((s) => s.key === key)?.icon ?? 'activity';
 
   const run = async (action: 'download' | 'share' | 'fhir') => {
@@ -270,12 +274,13 @@ export default function VisitSummaryScreen() {
       <Section
         header="Medication"
         iconInset
-        footer={totalDoses === 0 ? 'No doses logged in this period.' : undefined}>
+        footer={totalDoses === 0 ? 'No doses due in this period.' : undefined}>
         {totalDoses > 0 ? (
           <Row
             icon="check-square"
             label="Doses taken"
             value={`${summary.dosesTaken} of ${totalDoses} (${Math.round((summary.dosesTaken / totalDoses) * 100)}%)`}
+            description={`${summary.dosesMissed} missed · ${summary.dosesSkipped} skipped`}
           />
         ) : null}
         {summary.sideEffects.map((s, i) => (
