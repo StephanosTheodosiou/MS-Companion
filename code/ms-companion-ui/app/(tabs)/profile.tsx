@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Row, SwitchRow } from '@/components/ui/row';
 import { Screen } from '@/components/layout/screen';
@@ -27,6 +27,7 @@ import {
 import { requestSync, syncNow, type SyncStatus } from '@/utils/sync';
 import { downloadMessage, forgetDownloadFolder, rememberedDownloadFolder } from '@/utils/download';
 import { downloadMyData } from '@/utils/serverExports';
+import { Alert } from '@/utils/alert';
 
 const TEXT_SIZES: { value: TextSize; label: string }[] = [
   { value: 'normal', label: 'Normal' },

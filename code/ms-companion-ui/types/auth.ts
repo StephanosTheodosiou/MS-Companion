@@ -10,14 +10,16 @@ export type User = {
 
 export type AuthResponse = {
   token: string;
-
   expiresAt: string;
+  refreshToken?: string | null;
+  refreshTokenExpiresAt?: string | null;
   user: User;
 };
 
 export type LoginRequest = {
   email: string;
   password: string;
+  rememberMe?: boolean;
 };
 
 export type RegisterRequest = {
@@ -25,6 +27,7 @@ export type RegisterRequest = {
   password: string;
   firstName: string;
   lastName: string;
+  rememberMe?: boolean;
 };
 
 export type Session = AuthResponse;

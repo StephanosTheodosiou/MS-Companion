@@ -48,10 +48,6 @@ export async function clearSession(): Promise<void> {
   }
 }
 
-export async function getToken(): Promise<string | null> {
-  return (await getSession())?.token ?? null;
-}
-
 function parseSession(value: string): Session | null {
   try {
     const data = JSON.parse(value) as Partial<Session>;

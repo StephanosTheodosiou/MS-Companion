@@ -28,6 +28,8 @@ public interface IVisitReportRepository
 
     Task<List<Medication>> GetMedicationsAsync(Guid patientId, CancellationToken ct = default);
 
+    Task<List<MedicationSchedule>> GetSchedulesAsync(Guid patientId, DateTimeOffset fromUtc, CancellationToken ct = default);
+
     Task<List<MedicationIntake>> GetIntakesAsync(
         Guid patientId,
         DateTimeOffset fromUtc,

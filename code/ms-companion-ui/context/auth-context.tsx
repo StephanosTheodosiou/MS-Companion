@@ -1,7 +1,14 @@
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import type { LoginRequest, RegisterRequest, Session, User } from '@/types/auth';
-import { ApiError, setUnauthorizedHandler } from '@/utils/apiClient';
+import {
+  api,
+  ApiError,
+  canRefresh,
+  isExpired,
+  refreshSession,
+  setUnauthorizedHandler,
+} from '@/utils/apiClient';
 import { authApi } from '@/utils/authApi';
 import { clearSession, getSession, saveSession } from '@/utils/authStorage';
 import { closeUserDatabase, openUserDatabase } from '@/utils/localDatabase';
@@ -23,32 +30,42 @@ type AuthState = Pick<AuthContextValue, 'status' | 'user'>;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Treat a token as expired slightly early, so it never runs out in the middle of a request. */
-const EXPIRY_LEEWAY_MS = 30_000;
-
-function isExpired(session: Session): boolean {
-  const expiresAt = Date.parse(session.expiresAt);
-  return Number.isNaN(expiresAt) || expiresAt - EXPIRY_LEEWAY_MS <= Date.now();
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading', user: null });
 
-  const signOut = useCallback(async () => {
+  const endSession = useCallback(async () => {
     await clearSession();
     const closing = closeUserDatabase();
     setState({ status: 'signedOut', user: null });
     await closing;
   }, []);
 
+  const signOut = useCallback(async () => {
+    const session = await getSession();
+    if (session && !isExpired(session.expiresAt)) {
+      api
+        .post('/api/auth/logout', undefined, {
+          auth: false,
+          headers: { Authorization: `Bearer ${session.token}` },
+        })
+        .catch(() => {});
+    }
+    await endSession();
+  }, [endSession]);
+
   useEffect(() => {
     let active = true;
 
     async function restore() {
-      const session = await getSession();
+      let session = await getSession();
       if (!active) return;
 
-      if (!session || isExpired(session)) {
+      if (session && isExpired(session.expiresAt) && canRefresh(session)) {
+        session = await refreshSession().catch(() => session);
+        if (!active) return;
+      }
+
+      if (!session || (isExpired(session.expiresAt) && !canRefresh(session))) {
         if (session) await clearSession();
         setState({ status: 'signedOut', user: null });
         return;
@@ -60,14 +77,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const user = await authApi.me();
         const current = await getSession();
-        if (!active || current?.token !== session.token) return; // signed out meanwhile
-        await saveSession({ ...session, user });
+        if (!active || current?.user.id !== session.user.id) return; // signed out meanwhile
+        await saveSession({ ...current, user });
         setState({ status: 'signedIn', user });
       } catch (error) {
         // 401 is handled by the unauthorized handler below. 404 = the account no longer exists.
         // Anything else (offline, server down) keeps the stored session.
         if (active && error instanceof ApiError && error.status === 404) {
-          await signOut();
+          await endSession();
         }
       }
     }
@@ -76,12 +93,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [signOut]);
+  }, [endSession]);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => void signOut());
+    setUnauthorizedHandler(() => void endSession());
     return () => setUnauthorizedHandler(undefined);
-  }, [signOut]);
+  }, [endSession]);
 
   async function startSession(session: Session) {
     await saveSession(session);

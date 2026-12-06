@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
 import { Badge, Note } from '@/components/ui/notice';
@@ -15,6 +14,7 @@ import { ConsentMap } from '@/types/health';
 import { ApiError } from '@/utils/apiClient';
 import { pushConsents } from '@/utils/patientApi';
 import { requestReminderPermission } from '@/utils/reminders';
+import { Alert } from '@/utils/alert';
 
 // E1, step 3 of 4: one switch per data type. Only symptom data is required for the app to work.
 // The choices are saved on the phone and recorded on the server (POST /api/consent, N4).

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSaveGuard } from '@/hooks/use-save-guard';
 import { AppText } from '@/components/ui/app-text';
@@ -19,6 +18,7 @@ import { todayKey } from '@/utils/date';
 import { nowStamp } from '@/utils/appointment';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 /** "2026-11-17" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {

@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BloodTestRow } from '@/components/blood-test-row';
 import { Button } from '@/components/ui/app-button';
@@ -12,6 +11,7 @@ import { repeatLabel } from '@/constants/blood-test';
 import { getConsents, listBloodTests, saveBloodTest } from '@/utils/storage';
 import { BloodTest, ConsentMap } from '@/types/health';
 import { bloodTestStatus, dueText, markDone, sortBloodTests } from '@/utils/bloodTest';
+import { Alert } from '@/utils/alert';
 
 function details(test: BloodTest): string {
   return [dueText(test), test.repeat === 'none' ? '' : repeatLabel(test.repeat)]

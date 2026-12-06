@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/app-button';
@@ -17,6 +16,7 @@ import { isFinished, markDone } from '@/utils/bloodTest';
 import { todayKey } from '@/utils/date';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 /** "2026-11-17" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {
@@ -66,7 +66,7 @@ export default function BloodTestEditScreen() {
         dueDate,
         repeat,
         remindDaysBefore: remind,
-        lastDoneOn: becameOneOff ? null : existing?.lastDoneOn ?? null,
+        lastDoneOn: becameOneOff ? null : (existing?.lastDoneOn ?? null),
       });
       router.back();
     } catch (e) {

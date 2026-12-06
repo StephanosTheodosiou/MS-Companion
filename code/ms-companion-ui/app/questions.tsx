@@ -1,5 +1,4 @@
 import React, { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSaveGuard } from '@/hooks/use-save-guard';
 import { AppText } from '@/components/ui/app-text';
@@ -15,6 +14,7 @@ import { useColors } from '@/hooks/use-colors';
 import { DoctorQuestion } from '@/types/health';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 // E7: questions to ask at the next visit. Tap a question to tick it off once asked.
 export default function QuestionsScreen() {

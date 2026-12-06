@@ -11,11 +11,14 @@ public sealed record VisitSummarySource(
     DateOnly PeriodStart,
     DateOnly PeriodEnd,
     DateOnly Today,
+    DateTimeOffset Now,
+    TimeZoneInfo TimeZone,
     Appointment? PreviousVisit,
     Appointment? UpcomingVisit,
     IReadOnlyList<CheckIn> CheckIns,
     IReadOnlyList<RelapseLogEntry> Relapses,
     IReadOnlyList<Medication> Medications,
+    IReadOnlyList<MedicationSchedule> Schedules,
     IReadOnlyList<MedicationIntake> Intakes,
     IReadOnlyList<SideEffect> SideEffects,
     IReadOnlyList<BloodTestReminder> BloodTests,
@@ -111,6 +114,7 @@ public static class VisitSummaryBuilder
     private static List<VisitSummaryMedication> BuildMedications(VisitSummarySource source)
     {
         var intakesByMedication = source.Intakes.ToLookup(i => i.MedicationId);
+        var schedulesByMedication = source.Schedules.ToLookup(s => s.MedicationId);
 
         return source.Medications
             .Where(m => m.Status != MedicationStatus.Stopped
@@ -124,7 +128,8 @@ public static class VisitSummaryBuilder
                 var scheduled = intakes.Where(i => i.ScheduleId != null).ToList();
                 var taken = scheduled.Count(i => i.Status == IntakeStatus.Taken);
                 var skipped = scheduled.Count(i => i.Status == IntakeStatus.Skipped);
-                var missed = scheduled.Count(i => i.Status == IntakeStatus.Missed);
+                var missed = scheduled.Count(i => i.Status == IntakeStatus.Missed)
+                             + UnansweredDoses(source, m, schedulesByMedication[m.Id], scheduled);
                 var due = taken + skipped + missed;
 
                 return new VisitSummaryMedication
@@ -144,4 +149,37 @@ public static class VisitSummaryBuilder
             })
             .ToList();
     }
+
+    private static int UnansweredDoses(
+        VisitSummarySource source,
+        Medication medication,
+        IEnumerable<MedicationSchedule> schedules,
+        IReadOnlyList<MedicationIntake> logged)
+    {
+        var answered = logged
+            .Where(i => i.ScheduledFor is not null)
+            .Select(i => (i.ScheduleId, ToMinute(i.ScheduledFor!.Value)))
+            .ToHashSet();
+        var inactive = DoseScheduleRule.InactivePeriods(
+            medication.StatusChanges.Select(c => (c.Status, c.ChangedAt)),
+            medication.Status,
+            medication.UpdatedAt);
+
+        return schedules.Sum(s => DoseScheduleRule.DueTimes(
+                s.TimeOfDay,
+                s.Days,
+                source.TimeZone,
+                s.CreatedAt,
+                s.DeletedAt,
+                medication.StartDate,
+                medication.EndDate,
+                inactive,
+                source.PeriodStart,
+                source.PeriodEnd,
+                source.Now)
+            .Count(due => !answered.Contains((s.Id, ToMinute(due)))));
+    }
+
+    private static DateTimeOffset ToMinute(DateTimeOffset instant) =>
+        new(instant.UtcDateTime.Ticks - instant.UtcDateTime.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero);
 }
