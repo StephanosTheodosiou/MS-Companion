@@ -1,6 +1,6 @@
 import { useNavigation } from 'expo-router';
 import { useEffect } from 'react';
-import { Alert } from 'react-native';
+import { Alert } from '@/utils/alert';
 
 type BeforeRemoveEvent = { preventDefault: () => void; data: { action: unknown } };
 type AddBeforeRemove = (

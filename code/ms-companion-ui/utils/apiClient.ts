@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/constants/api';
-import { getToken } from '@/utils/authStorage';
+import type { AuthResponse, Session } from '@/types/auth';
+import { getSession, saveSession } from '@/utils/authStorage';
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -53,12 +54,89 @@ type RequestOptions = Omit<RequestInit, 'body' | 'headers'> & {
   responseType?: 'json' | 'text';
 };
 
-export async function apiRequest<T>(
-  path: string,
-  { body, headers, auth = true, signal, responseType = 'json', ...init }: RequestOptions = {},
-): Promise<T> {
-  const token = auth ? await getToken() : null;
+const EXPIRY_LEEWAY_MS = 30_000;
 
+export function isExpired(expiresAt: string | null | undefined): boolean {
+  const at = Date.parse(expiresAt ?? '');
+  return Number.isNaN(at) || at - EXPIRY_LEEWAY_MS <= Date.now();
+}
+
+export function canRefresh(session: Session): boolean {
+  return !!session.refreshToken && !isExpired(session.refreshTokenExpiresAt);
+}
+
+let refreshing: Promise<Session | null> | null = null;
+
+export function refreshSession(): Promise<Session | null> {
+  refreshing ??= renewSession().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function renewSession(): Promise<Session | null> {
+  const session = await getSession();
+  if (!session || !canRefresh(session)) return null;
+
+  let renewed: AuthResponse;
+  try {
+    renewed = await send<AuthResponse>(
+      '/api/auth/refresh',
+      { method: 'POST', body: { refreshToken: session.refreshToken } },
+      null,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 400 || error.status === 401)) return null;
+    throw error;
+  }
+
+  const current = await getSession();
+  if (current?.refreshToken !== session.refreshToken) return current;
+  await saveSession(renewed);
+  return renewed;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (options.auth === false) {
+    return send<T>(path, options, null);
+  }
+
+  let session = await getSession();
+  if (session && isExpired(session.expiresAt) && canRefresh(session)) {
+    session = (await refreshSession()) ?? session;
+  }
+  const token = session?.token ?? null;
+
+  try {
+    return await send<T>(path, options, token);
+  } catch (error) {
+    if (!token || !isUnauthorized(error)) throw error;
+  }
+
+  const latest = await getSession();
+  const renewed = latest && latest.token !== token ? latest : await refreshSession();
+  if (!renewed) {
+    unauthorizedHandler?.();
+    throw new ApiError(401, 'Your session has ended. Please sign in again.');
+  }
+
+  try {
+    return await send<T>(path, options, renewed.token);
+  } catch (error) {
+    if (isUnauthorized(error)) unauthorizedHandler?.();
+    throw error;
+  }
+}
+
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
+async function send<T>(
+  path: string,
+  { body, headers, auth, signal, responseType = 'json', ...init }: RequestOptions,
+  token: string | null,
+): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const abortFromCaller = () => controller.abort();
@@ -89,9 +167,6 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const problem = await readProblem(response);
-    if (response.status === 401 && token) {
-      unauthorizedHandler?.();
-    }
     throw new ApiError(
       response.status,
       problem?.detail ?? problem?.title ?? `Request failed with status ${response.status}`,

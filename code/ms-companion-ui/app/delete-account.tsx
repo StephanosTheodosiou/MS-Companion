@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable } from 'react-native';
+import { Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
 import { Icon } from '@/components/ui/app-icon';
@@ -14,6 +14,7 @@ import { ApiError } from '@/utils/apiClient';
 import { authApi } from '@/utils/authApi';
 import { getErrorMessage } from '@/utils/errorMessages';
 import { deleteAllData } from '@/utils/storage';
+import { Alert } from '@/utils/alert';
 
 export default function DeleteAccountScreen() {
   const router = useRouter();

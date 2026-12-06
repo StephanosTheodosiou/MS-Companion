@@ -1,5 +1,4 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 import { Section } from '@/components/layout/section';
 import type { ScrollViewRef } from '@/components/layout/screen';
 import { TextField } from '@/components/ui/app-text-field';
@@ -14,6 +13,7 @@ import { fetchProfile, pushProfile } from '@/utils/patientApi';
 import { getProfile, isProfileUnsynced, saveProfile, setProfileUnsynced } from '@/utils/storage';
 import { validatePhone } from '@/utils/validation';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 /** "1985-03-12" -> local Date at midday (avoids time-zone edge cases). */
 function keyToDate(key: string): Date {

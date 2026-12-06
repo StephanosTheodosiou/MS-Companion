@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { useSaveGuard } from '@/hooks/use-save-guard';
 import { useConfirmLeave } from '@/hooks/use-confirm-leave';
@@ -21,6 +21,7 @@ import { EMERGENCY_NOTE, GUIDANCE_TEXT, Guidance, symptomGuidance } from '@/util
 import { newId } from '@/utils/id';
 import { toDialNumber } from '@/utils/validation';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 type StartedOption = '0' | '1' | '2' | '3';
 type YesNo = 'yes' | 'no' | 'unsure';

@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
 import { Note } from '@/components/ui/notice';
@@ -36,6 +36,7 @@ import { visitSummaryHtml } from '@/utils/summaryHtml';
 import { useAuth } from '@/context/auth-context';
 import { appointmentDetails, appointmentTitle } from '@/utils/appointment';
 import { MS_TYPES } from '@/constants/profile';
+import { Alert } from '@/utils/alert';
 
 // E7: one page the neurologist can read before or during the visit.
 // The same page can be shared as a PDF or printed (made on the phone, works offline).

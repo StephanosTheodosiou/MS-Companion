@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/app-button';
@@ -20,6 +20,7 @@ import { bloodTestSummary } from '@/utils/bloodTest';
 import { daysBetween, formatLongDate, formatTime, todayKey } from '@/utils/date';
 import { getCheckIn, getProfile, listAppointments, listBloodTests } from '@/utils/storage';
 import { toDialNumber } from '@/utils/validation';
+import { Alert } from '@/utils/alert';
 
 const VISIT_SOON_DAYS = 7;
 

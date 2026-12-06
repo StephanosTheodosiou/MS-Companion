@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSaveGuard } from '@/hooks/use-save-guard';
 import { AppText } from '@/components/ui/app-text';
@@ -17,6 +16,7 @@ import { Medication, SideEffectSeverity } from '@/types/health';
 import { formatShortDate, todayKey } from '@/utils/date';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 /** Chosen when the patient does not know which medicine caused it. Saved as null. */
 const NOT_SURE = 'not-sure';

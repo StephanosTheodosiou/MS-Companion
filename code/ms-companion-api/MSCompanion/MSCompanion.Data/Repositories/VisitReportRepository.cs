@@ -87,6 +87,16 @@ public class VisitReportRepository(AppDbContext context) : IVisitReportRepositor
             .Where(m => m.PatientId == patientId)
             .ToListAsync(ct);
 
+    public Task<List<MedicationSchedule>> GetSchedulesAsync(
+        Guid patientId,
+        DateTimeOffset fromUtc,
+        CancellationToken ct = default) =>
+        context.MedicationSchedules
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(s => s.PatientId == patientId && (s.DeletedAt == null || s.DeletedAt > fromUtc))
+            .ToListAsync(ct);
+
     public Task<List<MedicationIntake>> GetIntakesAsync(
         Guid patientId,
         DateTimeOffset fromUtc,

@@ -1,5 +1,4 @@
 import React, { useEffect } from 'react';
-import { Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/app-button';
 import { Screen } from '@/components/layout/screen';
@@ -7,6 +6,7 @@ import { StepHeader } from '@/components/layout/step-header';
 import { SETUP_STEPS } from '@/constants/onboarding';
 import { useProfileForm } from '@/hooks/use-profile-form';
 import { completeOnboarding } from '@/utils/storage';
+import { Alert } from '@/utils/alert';
 
 // E1, step 4 of 4: first-time setup. Everything is optional.
 export default function ProfileSetupScreen() {

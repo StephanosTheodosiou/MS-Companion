@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 
 import { DoseLog, DoseStatus, DoseTime, Medication } from '@/types/health';
 import { todayKey } from '@/utils/date';
 import { clearDoseLog, getConsents, getDoseLogs, listMedications, logDose } from '@/utils/storage';
+import { Alert } from '@/utils/alert';
 
 export interface TodaysDose {
   medication: Medication;

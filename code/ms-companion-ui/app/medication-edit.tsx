@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/app-button';
@@ -15,6 +14,7 @@ import { useColors } from '@/hooks/use-colors';
 import { DoseTime } from '@/types/health';
 import { newId } from '@/utils/id';
 import { TEXT_LIMITS } from '@/constants/limits';
+import { Alert } from '@/utils/alert';
 
 // E3: add or edit a medicine and when it is taken.
 export default function MedicationEditScreen() {
