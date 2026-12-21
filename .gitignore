@@ -142,3 +142,4 @@ LogFiles/
 # Local reference docs — never committed
 # ------------------------------------------------------------------------------
 docs/
+.neon
